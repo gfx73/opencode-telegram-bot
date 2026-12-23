@@ -8,7 +8,7 @@ baseline and adds Autopilot job journal integration:
 - the Python Autopilot local runner owns git/worktree/PR/queue work and writes
   a durable job journal (`.autopilot/jobs/<id>.json` + `<id>.events.jsonl`);
 - the fork discovers those journals, renders job progress in Telegram, and adds
-  `/jobs`, `/job`, `/merge`, and `/ship` (M1–M3).
+  `/jobs`, `/job`, and `/ship` (M1–M3a); `/merge` is a separate follow-up (M3b).
 
 The upstream `LICENSE` is unchanged (MIT, Copyright (c) 2026 Ruslan Grinev).
 See [`NOTICE`](../NOTICE) for provenance and license attribution.
@@ -95,6 +95,32 @@ npm install -g ./gfx73-opencode-telegram-bot-0.31.0-autopilot.1.tgz
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, build, and tests on Node
 `22.14`, `24`, and `26` so the fork and native `better-sqlite3` dependency stay
 compatible with the supported runtimes.
+
+## M3a commands and settings
+
+- `/jobs [all] [page]` lists up to 10 jobs per page from the job store
+  (`JobStore` scanning/containment/sanitization). It defaults to the currently
+  selected project; if no project is selected it falls back to all allowed
+  project roots (same as `/jobs all`). Rows show phase/status, a short job id,
+  a sanitized/truncated task snippet, elapsed time, and inline `Details` and
+  `Open PR` buttons; pagination/refresh buttons use short callback data.
+- `/job <id>` searches all allowed projects for an exact id or unique id
+  prefix (ambiguous prefixes show project-labelled buttons). It displays
+  sanitized/truncated title, status/phase, elapsed, notify mode, project/path,
+  branch, worktree relative to the project, PR URL, session id, report path
+  relative to the project, last action, and summary/error. Reports are never
+  uploaded.
+- `/ship <task>` forwards the task to the normal prompt pipeline with the
+  `/ship ` prefix preserved for the orchestrator agent; empty input replies
+  with usage. The bot never dispatches a runner itself.
+- `/settings` adds `Autopilot job updates: On/Off` (`showAutopilotJobs`,
+  default on). Turning it off pauses all job-monitor Telegram delivery; a
+  job's own `notify: off` still stays silent when updates are on.
+- `/status` adds `Autopilot jobs: N active` when the integration is enabled
+  (omitted when no roots are configured).
+- `/jobs`, `/job`, and `/ship` are allowed by the interaction guard while the
+  agent is busy with no blocking prompt/interaction active; they do not bypass
+  permission/question interactions.
 
 ## M1 hook points
 

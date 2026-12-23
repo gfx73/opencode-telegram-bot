@@ -62,6 +62,8 @@ export interface JobMonitorServiceOptions {
   maxRetries?: number | undefined;
   secrets?: readonly string[] | undefined;
   watchEnabled?: boolean | undefined;
+  /** Global kill switch from `/settings`; per-job `notify` still applies when enabled. */
+  isNotificationsSuppressed?: (() => boolean) | undefined;
 }
 
 interface ReadAllResult {
@@ -161,6 +163,7 @@ export class JobMonitorService {
   private readonly maxRetries: number | undefined;
   private readonly secrets: readonly string[] | undefined;
   private readonly watchEnabled: boolean;
+  private readonly isNotificationsSuppressed: (() => boolean) | undefined;
 
   private api: JobRendererApi | undefined;
   private chatId: number | undefined;
@@ -207,6 +210,7 @@ export class JobMonitorService {
     this.maxRetries = options.maxRetries;
     this.secrets = options.secrets;
     this.watchEnabled = options.watchEnabled !== false;
+    this.isNotificationsSuppressed = options.isNotificationsSuppressed;
     this.jobStore =
       options.jobStore ??
       new JobStore({
@@ -582,6 +586,11 @@ export class JobMonitorService {
       return;
     }
     registerAutopilotJobSessionsFromJob(job);
+    if (this.isNotificationsSuppressed?.() === true) {
+      // Global `/settings` switch: keep scanning/session suppression but pause
+      // all Telegram delivery. Per-job `notify: off` is still handled below.
+      return;
+    }
 
     let entry = this.stateStore.getEntry(key);
     const isNew = entry === undefined;

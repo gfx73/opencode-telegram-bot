@@ -13,6 +13,7 @@ export * from "./sanitize.js";
 export * from "./config.js";
 export * from "./job-journal.js";
 export * from "./job-store.js";
+export * from "./job-command-helpers.js";
 export * from "./job-session-registry.js";
 export * from "./job-renderer.js";
 export * from "./job-monitor-service.js";

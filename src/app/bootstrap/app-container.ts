@@ -4,6 +4,7 @@ import { createEventSubscriptionService } from "../../bot/services/event-subscri
 import { JobStore, AutopilotJobsStateStore } from "../../autopilot/job-store.js";
 import { JobMonitorService } from "../../autopilot/job-monitor-service.js";
 import type { AutopilotConfig } from "../../autopilot/types.js";
+import { getShowAutopilotJobs } from "../stores/settings-store.js";
 import { KeyboardManager } from "../../bot/keyboards/keyboard-manager.js";
 import { OpencodeAutoRestartService } from "../../opencode/auto-restart.js";
 import {
@@ -134,6 +135,7 @@ export function createAppContainer(): AppContainer {
         stateStore: new AutopilotJobsStateStore({
           pruneDays: autopilotConfig.statePruneDays,
         }),
+        isNotificationsSuppressed: () => !getShowAutopilotJobs(),
       })
     : null;
 

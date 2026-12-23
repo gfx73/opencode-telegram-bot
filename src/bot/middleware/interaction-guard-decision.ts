@@ -38,7 +38,13 @@ function isBusyAllowedCommand(command: string | undefined, localCommandRegistry?
 }
 
 // Allowed while a task runs, but not over an interaction: the server would cancel it under the user.
-const BUSY_ALLOWED_OUTSIDE_INTERACTION_COMMANDS = new Set<string>(["/reload", "/goal"]);
+const BUSY_ALLOWED_OUTSIDE_INTERACTION_COMMANDS = new Set<string>([
+  "/reload",
+  "/goal",
+  "/jobs",
+  "/job",
+  "/ship",
+]);
 
 function isBusyAllowedOutsideInteraction(command: string | undefined): boolean {
   return Boolean(
