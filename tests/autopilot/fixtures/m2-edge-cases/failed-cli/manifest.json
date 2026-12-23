@@ -1,0 +1,8 @@
+{
+  "job_id": "20261223-120500-contract-failed",
+  "framework_commit": "4c7af7c792b24fe7373d8c55aa713f95c3cd66e9",
+  "path_placeholder": "/autopilot-fixture/project",
+  "source": "gfx73/autopilot origin/main LocalRunner CLI fallback (AgentOutputParser + JobJournal)",
+  "notify": "compact",
+  "description": "Failed CLI job with error event, block_start/block_end text, tool, step, final error + log_lines, and redacted secrets in instructions/events."
+}

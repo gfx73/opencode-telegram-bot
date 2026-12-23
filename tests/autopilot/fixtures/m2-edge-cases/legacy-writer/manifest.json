@@ -1,0 +1,8 @@
+{
+  "job_id": "20261223-121500-contract-legacy",
+  "framework_commit": "4c7af7c792b24fe7373d8c55aa713f95c3cd66e9",
+  "path_placeholder": "/autopilot-fixture/project",
+  "source": "gfx73/autopilot origin/main JobJournal public writer API (append_legacy, block_delta split, torn tail repair, final)",
+  "notify": "full",
+  "description": "Edge writer job: legacy phase payloads, long delta split, tool error state, subagent interrupted, redacted secrets, torn tail repaired by real writer, final."
+}
