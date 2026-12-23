@@ -7,10 +7,12 @@ import { flushSettings, loadSettings } from "../../../src/app/stores/settings-st
 import {
   __resetSessionDirectoryCacheForTests,
   getCachedSessionDirectories,
+  getCachedSessionProjects,
   syncSessionDirectoryCache,
   upsertSessionDirectory,
   warmupSessionDirectoryCache,
 } from "../../../src/app/services/session-cache-service.js";
+import { isVirtualProjectId } from "../../../src/app/services/session-project-id.js";
 
 const {
   sessionListMock,
@@ -245,5 +247,17 @@ describe("session-cache-service", () => {
 
     const directories = await getCachedSessionDirectories();
     expect(directories).toEqual([{ worktree: "D:/repo-a", lastUpdated: 1_700_000_000_900 }]);
+  });
+
+  it("exposes cached-only directories with stable virtual project ids", async () => {
+    await upsertSessionDirectory("/repo/cached", 1_700_000_000_100);
+
+    const projects = await getCachedSessionProjects();
+
+    expect(projects).toEqual([
+      expect.objectContaining({ worktree: "/repo/cached", name: "/repo/cached" }),
+    ]);
+    expect(isVirtualProjectId(projects[0]!.id)).toBe(true);
+    expect((await getCachedSessionProjects())[0]?.id).toBe(projects[0]?.id);
   });
 });

@@ -161,6 +161,7 @@ export function toV1Session(session: SessionInfo): Session {
     title: session.title ?? "",
     ...(session.agent ? { agent: session.agent } : {}),
     ...(session.model ? { model: session.model } : {}),
+    ...(session.metadata !== undefined ? { metadata: session.metadata } : {}),
     version: "v2",
     time: {
       created: session.time.created,

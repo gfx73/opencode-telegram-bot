@@ -10,6 +10,7 @@ export interface CachedSessionDirectory {
 }
 
 export interface SessionDirectoryProject {
+  /** Real OpenCode projectID, or a virtual `dir_<hash>` id for a cached-only directory. */
   id: string;
   worktree: string;
   name: string;

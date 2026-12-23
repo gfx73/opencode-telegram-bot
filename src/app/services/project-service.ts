@@ -61,6 +61,8 @@ async function getResolvedProjects(options?: {
     }
 
     mergedByWorktree.set(key, {
+      // Cached-only directories keep their virtual dir_<hash> id, so callers
+      // can tell them apart from real projectIDs and fall back to directory listing.
       id: cachedProject.id,
       worktree: cachedProject.worktree,
       name: cachedProject.name,

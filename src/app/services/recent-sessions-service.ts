@@ -5,9 +5,16 @@ import { logger } from "../../utils/logger.js";
 import { checkFolderPresence, collectFromPresentFolders } from "./folder-presence-service.js";
 import { getLegacyProjectFolderExclusion, isProjectFolderAllowed } from "./project-folder-filter.js";
 import { loadUnreadReplySessionIds } from "./session-reply-read-service.js";
+import {
+  type SessionUiMetadata,
+  withSessionUiMetadata,
+} from "./session-ui-metadata.js";
 
 export type RecentStatus = "question" | "permission" | "running" | "unread" | "idle";
-type RecentSessionInfo = Pick<GlobalSession, "id" | "directory" | "title" | "time">;
+export type RecentSessionInfo = Pick<GlobalSession, "id" | "directory" | "title" | "time"> & {
+  metadata?: unknown;
+  sessionUi?: SessionUiMetadata | null;
+};
 export type RecentSession = { session: RecentSessionInfo; status: RecentStatus };
 
 async function loadGlobalSessions(limit: number): Promise<GlobalSession[]> {
@@ -59,7 +66,7 @@ async function loadRecentSessionInfos(limit: number): Promise<RecentSessionInfo[
     }
   }
   sessions.sort((a, b) => b.time.updated - a.time.updated);
-  return sessions;
+  return sessions.map((session) => withSessionUiMetadata(session));
 }
 
 /** The folders /recent lists at this moment, for callers that only need its project names. */
