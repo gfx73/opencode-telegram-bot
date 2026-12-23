@@ -1,5 +1,9 @@
 import type { Bot, Context } from "grammy";
+import { config } from "../../config.js";
 import { createEventSubscriptionService } from "../../bot/services/event-subscription-service.js";
+import { JobStore, AutopilotJobsStateStore } from "../../autopilot/job-store.js";
+import { JobMonitorService } from "../../autopilot/job-monitor-service.js";
+import type { AutopilotConfig } from "../../autopilot/types.js";
 import { KeyboardManager } from "../../bot/keyboards/keyboard-manager.js";
 import { OpencodeAutoRestartService } from "../../opencode/auto-restart.js";
 import {
@@ -40,6 +44,7 @@ const HEARTBEAT_LOG_EVERY_TICKS = 6;
 export interface AppContainer {
   readonly assistantRunState: AssistantRunState;
   readonly attachManager: AttachManager;
+  readonly autopilotJobMonitor: JobMonitorService | null;
   readonly backgroundSessionTracker: BackgroundSessionTracker;
   readonly dashboardCardManager: DashboardCardManager;
   readonly externalUserInputSuppressionManager: ExternalUserInputSuppressionManager;
@@ -120,9 +125,22 @@ export function createAppContainer(): AppContainer {
     unsubscribeReadyRestore = null;
   };
 
+  // autopilot hook: expose the Autopilot job monitor service and its lifecycle here (M1).
+  const autopilotConfig = (config as { autopilot?: AutopilotConfig }).autopilot;
+  const autopilotJobMonitor = autopilotConfig?.enabled
+    ? new JobMonitorService({
+        config: autopilotConfig,
+        jobStore: new JobStore({ config: autopilotConfig }),
+        stateStore: new AutopilotJobsStateStore({
+          pruneDays: autopilotConfig.statePruneDays,
+        }),
+      })
+    : null;
+
   const container: AppContainer = {
     assistantRunState: new AssistantRunState(),
     attachManager: new AttachManager(),
+    autopilotJobMonitor,
     backgroundSessionTracker: new BackgroundSessionTracker(),
     dashboardCardManager: new DashboardCardManager(),
     externalUserInputSuppressionManager: new ExternalUserInputSuppressionManager(),
@@ -179,6 +197,9 @@ export function createAppContainer(): AppContainer {
       stopModelCatalogWait();
       eventSubscriptionService.cleanup(reason);
       stopHeartbeat();
+      void autopilotJobMonitor?.stop().catch((error) => {
+        logger.warn("[App] Failed to stop Autopilot job monitor", error);
+      });
     },
   };
 

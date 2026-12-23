@@ -4,6 +4,8 @@ import { isContainerRuntime } from "./runtime/container.js";
 import { BOT_HEALTH_PORT_ENV, resolveHealthPort } from "./runtime/health-port.js";
 import { readProjectFolderConfig } from "./runtime/project-folder-config.js";
 import { normalizeLocale, type Locale } from "./i18n/index.js";
+import { parseAutopilotConfig } from "./autopilot/config.js";
+import { registerAutopilotSecrets } from "./autopilot/sanitize.js";
 
 const runtimePaths = getRuntimePaths();
 dotenv.config({ path: runtimePaths.envFilePath, quiet: true });
@@ -281,8 +283,13 @@ const opencodeServerMode = resolveOpencodeServerMode(opencodeServerVersion);
 const projectFolders = readProjectFolderConfig(process.env);
 
 // autopilot hook: parse AUTOPILOT_* env keys and expose fork config here (M1).
+const autopilotConfig = parseAutopilotConfig(process.env, {
+  fallbackRoots: projectFolders.include,
+});
+
 export const config = {
   telegram: buildTelegramConfig(),
+  autopilot: autopilotConfig,
   opencode: {
     serverVersion: opencodeServerVersion,
     serverMode: opencodeServerMode,
@@ -380,3 +387,14 @@ export const config = {
     };
   })(),
 };
+
+// autopilot hook: register runtime Telegram/OpenCode secrets for redaction (M1).
+registerAutopilotSecrets([
+  config.telegram.token,
+  String(config.telegram.allowedUserId),
+  config.telegram.proxySecret,
+  config.opencode.password,
+  config.stt.apiKey,
+  config.docExtractor.apiKey,
+  config.tts.apiKey,
+]);
