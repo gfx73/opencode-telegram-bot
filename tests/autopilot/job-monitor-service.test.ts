@@ -57,6 +57,7 @@ async function createHarness(
     synthesisGraceMs?: number;
     chatId?: number;
     stateStore?: AutopilotJobsStateStore;
+    isNotificationsSuppressed?: () => boolean;
   } = {},
 ): Promise<Harness> {
   const temp = await createTempDir();
@@ -87,6 +88,7 @@ async function createHarness(
     retryFallbackDelayMs: 1,
     watchEnabled: false,
     filters: overrides.filters,
+    isNotificationsSuppressed: overrides.isNotificationsSuppressed,
   });
   const cleanup = async () => {
     await monitor.stop();
@@ -757,6 +759,45 @@ describe("JobMonitorService notify off, filters, and serialization", () => {
     expect(h.api.calls).toHaveLength(0);
     expect(h.stateStore.getEntry(key)?.ignored).toBe(true);
     expect(isAutopilotJobSession("ses_off")).toBe(true);
+  });
+
+  it("suppresses all Telegram delivery while the global setting is off and resumes when on", async () => {
+    let suppressed = true;
+    const h = await createHarness({
+      isNotificationsSuppressed: () => suppressed,
+    });
+    const jobId = "global-toggle-job";
+    await writeJob({
+      jobsDir: h.project.jobsDir,
+      jobId,
+      json: baseJob({ notify: "full", session_id: "ses_global", status: "changed" }),
+      repo: h.project.root,
+      events: [
+        makeJournalEvent(jobId, {
+          seq: 1,
+          kind: "final",
+          data: {
+            status: "changed",
+            phase: "pr_opened",
+            elapsed_seconds: 2,
+            summary: "Global toggle final",
+          },
+        }),
+      ],
+    });
+
+    await h.tick();
+    expect(h.api.calls).toHaveLength(0);
+    expect(h.stateStore.entries()).toHaveLength(0);
+    // Session suppression still registers while notifications are paused.
+    expect(isAutopilotJobSession("ses_global")).toBe(true);
+
+    suppressed = false;
+    h.setNow(h.nowRef.value + 1000);
+    await h.tick();
+    const finals = h.api.sentMessages().filter((call) => call.text.includes("Global toggle final"));
+    expect(finals).toHaveLength(1);
+    expect(finals[0]!.options?.disable_notification).toBe(false);
   });
 
   it("applies project, mode, and chat filters before creating state or sending", async () => {

@@ -151,7 +151,10 @@ opencode-telegram config
 
 | Command           | Description                                             |
 | ----------------- | ------------------------------------------------------- |
-| `/status`         | Bot version, server health, current project, session, and model info |
+| `/status`         | Bot version, server health, current project, session, model, and (when enabled) active Autopilot job count |
+| `/jobs`           | List recent Autopilot jobs (`/jobs all` across allowed projects; 10 per page) |
+| `/job`            | Show details for an Autopilot job by id or unique id prefix |
+| `/ship`           | Send a task to the orchestrator agent through the local runner |
 | `/usage`          | Show current OpenCode Go usage limits and reset times (V2 only) |
 | `/new`            | Create a new session                                    |
 | `/abort`          | Abort the current task                                  |

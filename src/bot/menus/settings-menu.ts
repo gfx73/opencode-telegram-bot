@@ -6,6 +6,7 @@ import {
   getResponseStreamingMode,
   getSendDiffFileAttachments,
   getShowAssistantRunFooter,
+  getShowAutopilotJobs,
   getShowBackgroundSessionNotifications,
   getShowConnectionNotices,
   getShowThinkingContent,
@@ -28,6 +29,7 @@ export const SETTINGS_BACKGROUND_NOTIFICATIONS_CALLBACK = `${SETTINGS_CALLBACK_P
 export const SETTINGS_CONNECTION_NOTICES_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}connection_notices`;
 export const SETTINGS_TTS_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}tts`;
 export const SETTINGS_PROMPT_QUEUE_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}prompt_queue`;
+export const SETTINGS_AUTOPILOT_JOBS_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}autopilot_jobs`;
 
 export function formatBooleanSettingValue(enabled: boolean): string {
   return enabled ? t("settings.value.on") : t("settings.value.off");
@@ -73,6 +75,7 @@ export function buildSettingsMenuView(): { text: string; keyboard: InlineKeyboar
   const responseStreamingMode = getResponseStreamingMode();
   const sendDiffFileAttachments = getSendDiffFileAttachments();
   const showAssistantRunFooter = getShowAssistantRunFooter();
+  const showAutopilotJobs = getShowAutopilotJobs();
   const showBackgroundSessionNotifications = getShowBackgroundSessionNotifications();
   const showConnectionNotices = getShowConnectionNotices();
   const ttsMode = getTtsMode();
@@ -127,6 +130,11 @@ export function buildSettingsMenuView(): { text: string; keyboard: InlineKeyboar
     .text(
       `${t("settings.prompt_queue.label")}: ${formatPromptQueueModeValue(promptQueueMode)}`,
       SETTINGS_PROMPT_QUEUE_CALLBACK,
+    )
+    .row()
+    .text(
+      `${t("settings.autopilot_jobs.label")}: ${formatBooleanSettingValue(showAutopilotJobs)}`,
+      SETTINGS_AUTOPILOT_JOBS_CALLBACK,
     );
 
   // autopilot hook: add the Autopilot job updates toggle row here (M3).

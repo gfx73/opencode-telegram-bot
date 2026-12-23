@@ -26,6 +26,9 @@ interface BotCommandI18nDefinition {
 // autopilot hook: add fork commands (jobs, job, merge, ship) to this central list (M1/M3).
 const COMMAND_DEFINITIONS: BotCommandI18nDefinition[] = [
   { command: "status", descriptionKey: "cmd.description.status" },
+  { command: "jobs", descriptionKey: "cmd.description.jobs" },
+  { command: "job", descriptionKey: "cmd.description.job" },
+  { command: "ship", descriptionKey: "cmd.description.ship" },
   { command: "new", descriptionKey: "cmd.description.new" },
   { command: "abort", descriptionKey: "cmd.description.stop" },
   { command: "detach", descriptionKey: "cmd.description.detach" },

@@ -13,9 +13,10 @@ import { isExpectedOpencodeUnavailableError } from "../../utils/opencode-error.j
 import { t } from "../../i18n/index.js";
 import { sendBotText } from "../messages/telegram-text.js";
 import { getBotVersion } from "../../runtime/bot-version.js";
+import { countActiveJobs } from "../../autopilot/job-command-helpers.js";
 
 export type StatusCommandDeps = Pick<AppContainer, "keyboardManager" | "sessionMetricsManager"> &
-  Partial<Pick<AppContainer, "manualCompaction">>;
+  Partial<Pick<AppContainer, "manualCompaction" | "autopilotJobMonitor">>;
 
 export async function statusCommand(ctx: CommandContext<Context>, deps: StatusCommandDeps) {
   try {
@@ -30,6 +31,18 @@ export async function statusCommand(ctx: CommandContext<Context>, deps: StatusCo
     message += `${t("status.line.bot_version", { version: botVersion })}\n`;
     if (health.version) {
       message += `${t("status.line.version", { version: health.version })}\n`;
+    }
+
+    if (deps.autopilotJobMonitor) {
+      try {
+        const jobStore = deps.autopilotJobMonitor.getJobStore();
+        if (jobStore.getConfiguredRoots().length > 0) {
+          const { jobs } = await jobStore.scanJobs();
+          message += `${t("status.line.autopilot_jobs", { count: countActiveJobs(jobs) })}\n`;
+        }
+      } catch (error) {
+        logger.debug("[Status] Could not count Autopilot jobs", error);
+      }
     }
 
     // Add agent information

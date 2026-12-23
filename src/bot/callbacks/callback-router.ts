@@ -4,6 +4,7 @@ import type { InteractionErrorScope } from "../../app/managers/interaction-manag
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import { handleAgentSelect } from "./agent-selection-callback-handler.js";
+import { handleAutopilotCallback } from "./autopilot-jobs-callback-handler.js";
 import { handleCommandsCallback } from "./command-catalog-callback-handler.js";
 import { handleGoalCallback } from "./goal-callback-handler.js";
 import { handleCompactConfirm, handleCompactDetails } from "./context-control-callback-handler.js";
@@ -72,6 +73,14 @@ export function registerCallbackRouter(bot: Bot<Context>, deps: CallbackRouterDe
         name: "agent",
         handlers: [(ctx) => handleAgentSelect(ctx, container)],
         errorScope: "interaction",
+      },
+    ],
+    [
+      "autopilot",
+      {
+        name: "autopilot",
+        handlers: [(ctx) => handleAutopilotCallback(ctx, container)],
+        errorScope: "none",
       },
     ],
     [

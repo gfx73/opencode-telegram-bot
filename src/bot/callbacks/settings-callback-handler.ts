@@ -8,6 +8,7 @@ import {
   getResponseStreamingMode,
   getSendDiffFileAttachments,
   getShowAssistantRunFooter,
+  getShowAutopilotJobs,
   getShowBackgroundSessionNotifications,
   getShowConnectionNotices,
   getShowThinkingContent,
@@ -15,6 +16,7 @@ import {
   setDeleteCompactProgressOnFinish,
   setOutputMode,
   setPromptQueueMode,
+  setShowAutopilotJobs,
   setShowBackgroundSessionNotifications,
   setShowConnectionNotices,
   setResponseStreamingMode,
@@ -33,6 +35,7 @@ import { appendInlineMenuCancelButton, ensureActiveInlineMenu } from "../menus/i
 import {
   buildSettingsMenuView,
   SETTINGS_ASSISTANT_FOOTER_CALLBACK,
+  SETTINGS_AUTOPILOT_JOBS_CALLBACK,
   SETTINGS_BACKGROUND_NOTIFICATIONS_CALLBACK,
   SETTINGS_CALLBACK_PREFIX,
   SETTINGS_COMPACT_OUTPUT_CALLBACK,
@@ -160,6 +163,16 @@ export async function handleSettingsCallback(
 
     if (callbackData === SETTINGS_PROMPT_QUEUE_CALLBACK) {
       setPromptQueueMode(getNextPromptQueueMode(getPromptQueueMode()));
+      const { text, keyboard } = buildSettingsMenuView();
+      await ctx.answerCallbackQuery({ text: t("settings.saved") });
+      await ctx.editMessageText(text, {
+        reply_markup: appendInlineMenuCancelButton(keyboard, "settings"),
+      });
+      return true;
+    }
+
+    if (callbackData === SETTINGS_AUTOPILOT_JOBS_CALLBACK) {
+      setShowAutopilotJobs(!getShowAutopilotJobs());
       const { text, keyboard } = buildSettingsMenuView();
       await ctx.answerCallbackQuery({ text: t("settings.saved") });
       await ctx.editMessageText(text, {

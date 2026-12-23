@@ -6,6 +6,7 @@ import { startInteractionForTest } from "../../helpers/interaction.js";
 const mocked = vi.hoisted(() => ({
   resetInteractionError: vi.fn(),
   handleAgentSelect: vi.fn(),
+  handleAutopilotCallback: vi.fn(),
   handleCommandsCallback: vi.fn(),
   handleCompactConfirm: vi.fn(),
   handleCompactDetails: vi.fn(),
@@ -44,6 +45,9 @@ vi.mock("../../../src/utils/logger.js", () => ({
 }));
 vi.mock("../../../src/bot/callbacks/agent-selection-callback-handler.js", () => ({
   handleAgentSelect: mocked.handleAgentSelect,
+}));
+vi.mock("../../../src/bot/callbacks/autopilot-jobs-callback-handler.js", () => ({
+  handleAutopilotCallback: mocked.handleAutopilotCallback,
 }));
 vi.mock("../../../src/bot/callbacks/command-catalog-callback-handler.js", () => ({
   handleCommandsCallback: mocked.handleCommandsCallback,
@@ -116,6 +120,7 @@ import { createTestAppContainer } from "../../helpers/app-container.js";
 
 const tableHandlers = [
   mocked.handleAgentSelect,
+  mocked.handleAutopilotCallback,
   mocked.handleCommandsCallback,
   mocked.handleCompactConfirm,
   mocked.handleCompactDetails,
@@ -177,6 +182,17 @@ describe("bot/callbacks/callback-router", () => {
 
     const calledHandlers = tableHandlers.filter((handler) => handler.mock.calls.length > 0);
     expect(calledHandlers).toEqual([mocked.handleSettingsCallback]);
+  });
+
+  it("routes autopilot callbacks to the Autopilot handler", async () => {
+    mocked.handleAutopilotCallback.mockResolvedValue(true);
+    const callback = registerAndGetCallback();
+    const ctx = createCallbackContext("autopilot:jobs:page:all:1");
+
+    await callback(ctx);
+
+    expect(mocked.handleAutopilotCallback).toHaveBeenCalledTimes(1);
+    expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
   });
 
   it("runs the model handlers as a chain until one handles the callback", async () => {
