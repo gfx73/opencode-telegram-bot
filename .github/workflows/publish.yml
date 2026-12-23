@@ -4,16 +4,27 @@ name: Publish fork release
 # this fork: this workflow never publishes to npm (in particular it can never
 # publish to the upstream @grinev scope). It builds the package with
 # `npm pack`, records a sha256 checksum, and attaches both to a GitHub Release.
-# The owner creates and pushes the release tag manually (see docs/fork.md).
+#
+# Releases are cut automatically when a commit lands on `main` (for example a
+# merged pull request): the workflow bumps `-autopilot.N` in package.json and
+# package-lock.json, commits the bump to `main`, pushes the next
+# `vX.Y.Z-autopilot.N` tag, and publishes the GitHub Release. A merged PR may
+# also bump the package version explicitly (for example for an upstream sync);
+# the workflow respects that version when its tag does not exist yet. Put
+# `[skip release]` in a commit message to skip the automatic release.
+#
+# Owners can still push a fork release tag manually, or re-publish an existing
+# tag via workflow_dispatch (see docs/fork.md).
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*-autopilot.*"
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing fork release tag (for example v0.31.0-autopilot.1)
+        description: Existing fork release tag (for example v0.31.0-autopilot.2)
         required: true
         type: string
 
@@ -21,41 +32,123 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ github.event.inputs.tag || github.ref_name }}
+  group: publish-fork-release
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Build and publish GitHub Release
+  prepare:
+    name: Resolve and tag release
     # Fork guard: only the fork repository may run this workflow.
     if: github.repository == 'gfx73/opencode-telegram-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      skip: ${{ steps.release.outputs.skip }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', github.event.inputs.tag) || github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Resolve release tag
+        id: release
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet --tags --force origin
+
+          TAG=""
+          BUMP_VERSION=""
+          SKIP="false"
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$REF_TYPE" == "tag" ]]; then
+            TAG="${INPUT_TAG:-$REF_NAME}"
+            if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-autopilot\.[0-9]+$ ]]; then
+              echo "Unsupported fork release tag: $TAG" >&2
+              echo "Expected format: vX.Y.Z-autopilot.N (for example v0.31.0-autopilot.2)" >&2
+              exit 1
+            fi
+          else
+            COMMIT_MESSAGE=$(git log -1 --format=%B)
+            if [[ "$COMMIT_MESSAGE" == *"[skip release]"* ]]; then
+              echo "Auto release skipped: commit message contains [skip release]."
+              SKIP="true"
+            elif [[ -n "$(git tag --points-at HEAD --list 'v*-autopilot.*')" ]]; then
+              echo "Auto release skipped: HEAD already has a fork release tag."
+              SKIP="true"
+            else
+              CURRENT_VERSION=$(node -p "require('./package.json').version")
+              if [[ ! "$CURRENT_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-autopilot\.([0-9]+)$ ]]; then
+                echo "package.json version must match X.Y.Z-autopilot.N, got: $CURRENT_VERSION" >&2
+                exit 1
+              fi
+              BASE="${BASH_REMATCH[1]}"
+              NUMBER="${BASH_REMATCH[2]}"
+              if git rev-parse -q --verify "refs/tags/v${CURRENT_VERSION}" >/dev/null; then
+                NEXT_NUMBER=$((10#$NUMBER + 1))
+                BUMP_VERSION="${BASE}-autopilot.${NEXT_NUMBER}"
+              else
+                # A merged PR may bump the package version explicitly; use it
+                # when its tag has not been released yet.
+                BUMP_VERSION="${CURRENT_VERSION}"
+              fi
+              TAG="v${BUMP_VERSION}"
+              echo "Auto release: next tag is $TAG"
+            fi
+          fi
+
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "bump_version=$BUMP_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Commit version bump and push release tag
+        if: steps.release.outputs.skip != 'true' && steps.release.outputs.bump_version != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.bump_version }}
+        run: |
+          set -euo pipefail
+          npm version "$VERSION" --no-git-tag-version --ignore-scripts
+          if [ -f docs/fork.md ]; then
+            sed -i -E "s/^- fork version baseline: \`[^\`]+\`/- fork version baseline: \`${VERSION}\`/" docs/fork.md
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json docs/fork.md
+          git commit -m "chore(release): v${VERSION}" -m "[skip release]"
+          git tag -a "$TAG" -m "Autopilot fork release $TAG"
+          git push --atomic origin "HEAD:refs/heads/main" "refs/tags/${TAG}"
+
+  publish:
+    name: Build and publish GitHub Release
+    needs: prepare
+    if: github.repository == 'gfx73/opencode-telegram-bot' && needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
     outputs:
-      tag_name: ${{ steps.release.outputs.tag }}
+      tag_name: ${{ needs.prepare.outputs.tag }}
 
     steps:
-      - name: Resolve release tag
-        id: release
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          TAG="${INPUT_TAG:-$REF_NAME}"
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-autopilot\.[0-9]+$ ]]; then
-            echo "Unsupported fork release tag: $TAG" >&2
-            echo "Expected format: vX.Y.Z-autopilot.N (for example v0.31.0-autopilot.1)" >&2
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
       - name: Checkout release tag
         uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ steps.release.outputs.tag }}
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
           fetch-depth: 0
 
       - name: Setup Node.js
@@ -66,7 +159,7 @@ jobs:
 
       - name: Verify fork package identity
         env:
-          TAG: ${{ steps.release.outputs.tag }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           PACKAGE_NAME=$(node -p "require('./package.json').name")
@@ -102,8 +195,10 @@ jobs:
         run: npm run test
 
       - name: Prepare release notes
+        id: notes
         env:
-          TAG: ${{ steps.release.outputs.tag }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           TAG_VERSION="${TAG#v}"
@@ -112,14 +207,19 @@ jobs:
           if [[ -f "$CURATED_FILE" ]]; then
             cp "$CURATED_FILE" "$NOTES_FILE"
           else
-            {
-              echo "Autopilot fork release ${TAG}."
-              echo
-              echo "Derived from upstream grinev/opencode-telegram-bot v0.31.0 (commit 3841f74546898cbc2968809b02810dd96f6ccec3)."
-            } > "$NOTES_FILE"
+            if ! node scripts/generate-release-notes.mjs \
+              --version "${TAG_VERSION}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --output "$NOTES_FILE" \
+              --token "${GH_TOKEN}"; then
+              {
+                echo "Autopilot fork release ${TAG}."
+                echo
+                echo "Derived from upstream grinev/opencode-telegram-bot v0.31.0 (commit 3841f74546898cbc2968809b02810dd96f6ccec3)."
+              } > "$NOTES_FILE"
+            fi
           fi
           echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
-        id: notes
 
       - name: Build release tarball and checksum
         run: |
@@ -138,8 +238,8 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.release.outputs.tag }}
-          name: ${{ steps.release.outputs.tag }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: ${{ needs.prepare.outputs.tag }}
           body_path: ${{ steps.notes.outputs.notes_file }}
           files: |
             release/*.tgz

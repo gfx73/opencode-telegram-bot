@@ -53,44 +53,65 @@ upstream npm publishing.
 ## Fork release and pinning
 
 The upstream npm publish workflow is disabled for this fork. In particular, this
-fork never publishes to npm or to the upstream `@grinev` scope. The owner
-creates and pushes tags manually; task automation must not push tags.
+fork never publishes to npm or to the upstream `@grinev` scope.
 
-### Owner release command
+### Automatic releases on `main`
 
-After the version in `package.json` and `package-lock.json` matches the intended
-tag (`vX.Y.Z-autopilot.N`):
+`.github/workflows/publish.yml` cuts fork releases automatically whenever a
+commit lands on `main` (typically a merged pull request):
+
+- it reads the `-autopilot.N` version from `package.json` and bumps `N` by one;
+  if a merged PR already bumped `package.json` to a version whose tag does not
+  exist yet (for example an upstream sync), that version is used as-is;
+- it commits the version bump as `chore(release): vX.Y.Z-autopilot.N`, pushes
+  the annotated `vX.Y.Z-autopilot.N` tag, and publishes the GitHub Release from
+  the same workflow run (a tag pushed with `GITHUB_TOKEN` does not trigger other
+  workflows, so the release build runs in the same run);
+- commits whose message contains `[skip release]` are ignored, and release
+  bumps include that marker in the commit body;
+- the publish job is restricted to
+  `github.repository == 'gfx73/opencode-telegram-bot'`, verifies `package.json`
+  name is `@gfx73/opencode-telegram-bot` (never `@grinev/*`) and the version
+  matches the tag, runs `npm ci`, lint, typecheck, build, and tests, creates an
+  `npm pack` tarball and its `.sha256` checksum, and creates a GitHub Release
+  with the curated `docs/release-notes/vX.Y.Z-autopilot.N.md` notes when present
+  (otherwise notes are generated from commits since the previous tag).
+
+The automatic version bump commit and tag push need `contents: write` on the
+default branch. If branch protection is enabled on `main` later, this flow
+needs an exemption (for example a GitHub App token) or a release PR.
+
+### Manual release commands
+
+Pushing a release tag manually is still supported. Make sure the version in
+`package.json` and `package-lock.json` matches the intended tag
+(`vX.Y.Z-autopilot.N`), then:
 
 ```bash
-git tag -a v0.31.0-autopilot.1 -m "Autopilot fork release v0.31.0-autopilot.1"
-git push origin v0.31.0-autopilot.1
+git tag -a v0.31.0-autopilot.2 -m "Autopilot fork release v0.31.0-autopilot.2"
+git push origin v0.31.0-autopilot.2
 ```
 
-Pushing the tag triggers `.github/workflows/publish.yml`, which:
-
-- is restricted to `github.repository == 'gfx73/opencode-telegram-bot'`;
-- verifies `package.json` name is `@gfx73/opencode-telegram-bot` (never
-  `@grinev/*`) and the version matches the tag;
-- runs `npm ci`, lint, typecheck, build, and tests;
-- creates an `npm pack` tarball and its `.sha256` checksum;
-- creates a GitHub Release with the tarball and checksum attached.
+Pushing the tag triggers `.github/workflows/publish.yml`, which verifies the
+package identity/version, runs lint, typecheck, build, and tests, packs the
+tarball plus `.sha256`, and creates the GitHub Release.
 
 Manual dispatch is also supported after the tag exists:
 
 ```bash
-gh workflow run publish.yml -f tag=v0.31.0-autopilot.1
+gh workflow run publish.yml -f tag=v0.31.0-autopilot.2
 ```
 
 ### Pinning in Autopilot
 
 Pin consumers to the fork repository plus a release tag or full commit SHA (the
 Autopilot setup template uses `telegram.bot_repo` and `telegram.bot_ref`, for
-example `gfx73/opencode-telegram-bot` at `v0.31.0-autopilot.1`). For a tarball
+example `gfx73/opencode-telegram-bot` at `v0.31.0-autopilot.2`). For a tarball
 install, download the GitHub Release asset and verify the checksum:
 
 ```bash
-sha256sum -c gfx73-opencode-telegram-bot-0.31.0-autopilot.1.tgz.sha256
-npm install -g ./gfx73-opencode-telegram-bot-0.31.0-autopilot.1.tgz
+sha256sum -c gfx73-opencode-telegram-bot-0.31.0-autopilot.2.tgz.sha256
+npm install -g ./gfx73-opencode-telegram-bot-0.31.0-autopilot.2.tgz
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, build, and tests on Node
