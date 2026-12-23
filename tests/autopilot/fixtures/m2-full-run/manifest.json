@@ -1,0 +1,8 @@
+{
+  "job_id": "20261223-120000-contract-full",
+  "framework_commit": "4c7af7c792b24fe7373d8c55aa713f95c3cd66e9",
+  "path_placeholder": "/autopilot-fixture/project",
+  "source": "gfx73/autopilot origin/main LocalRunner + V2EventTranslator + JobJournal",
+  "notify": "full",
+  "description": "Complete server-transport job: phases, reasoning/text blocks, long delta split, tool running/completed/error, steps, two subagents (completed/error), error event, final."
+}

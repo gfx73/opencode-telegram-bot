@@ -1,0 +1,8 @@
+{
+  "job_id": "20261223-122000-contract-snapshot",
+  "framework_commit": "4c7af7c792b24fe7373d8c55aa713f95c3cd66e9",
+  "path_placeholder": "/autopilot-fixture/project",
+  "source": "gfx73/autopilot origin/main JobJournal public writer API (block_snapshot, block_end, tool update, final)",
+  "notify": "full",
+  "description": "Edge writer job: text/reasoning block_snapshot replacements, tool running/completed update, redacted secrets, final."
+}
