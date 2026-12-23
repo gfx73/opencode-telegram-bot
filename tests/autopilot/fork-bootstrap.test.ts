@@ -67,6 +67,9 @@ describe("Autopilot fork bootstrap", () => {
     expect(workflow).toContain("@gfx73/opencode-telegram-bot");
     expect(workflow).toContain("sha256sum");
     expect(workflow).toContain("softprops/action-gh-release");
+    expect(workflow).toContain("branches: [main]");
+    expect(workflow).toContain("[skip release]");
+    expect(workflow).toContain("chore(release): v${VERSION}");
   });
 
   it("runs CI across the supported Node matrix", () => {
