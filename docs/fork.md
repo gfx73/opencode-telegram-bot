@@ -17,7 +17,7 @@ See [`NOTICE`](../NOTICE) for provenance and license attribution.
 ## Package metadata and bins
 
 - npm package name: `@gfx73/opencode-telegram-bot`
-- fork version baseline: `0.31.0-autopilot.2`
+- fork version baseline: `0.31.0-autopilot.3`
 - bins:
   - `opencode-telegram` — existing upstream CLI name, kept for compatibility;
   - `opencode-telegram-autopilot` — explicit fork bin name pointing at the same
