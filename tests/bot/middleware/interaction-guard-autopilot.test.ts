@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 describe("interaction guard: Autopilot M3a commands", () => {
-  it.each(["/jobs", "/jobs all", "/job abc", "/ship fix the widget"])(
+  it.each(["/jobs", "/jobs all", "/job abc", "/ship fix the widget", "/merge 16"])(
     "allows %s while the agent is busy and no interaction is active",
     (text) => {
       deps.foregroundSessionState.markBusy("session-1", "/repo");
@@ -31,14 +31,14 @@ describe("interaction guard: Autopilot M3a commands", () => {
     },
   );
 
-  it("does not allow /ship to bypass a pending permission or question", () => {
+  it("does not allow /ship or /merge to bypass a pending permission or question", () => {
     deps.foregroundSessionState.markBusy("session-1", "/repo");
     startInteractionForTest(deps.interactionManager, {
       kind: "permission",
       expectedInput: "callback",
     });
 
-    for (const text of ["/ship fix it", "/jobs", "/job abc"]) {
+    for (const text of ["/ship fix it", "/jobs", "/job abc", "/merge 16"]) {
       const decision = resolveInteractionGuardDecision(createContext(text), deps);
       expect(decision.allow).toBe(false);
       expect(decision.reason).toBe("command_not_allowed");
@@ -51,7 +51,7 @@ describe("interaction guard: Autopilot M3a commands", () => {
       expectedInput: "mixed",
     });
 
-    for (const text of ["/jobs", "/job abc", "/ship fix it"]) {
+    for (const text of ["/jobs", "/job abc", "/ship fix it", "/merge 16"]) {
       const decision = resolveInteractionGuardDecision(createContext(text), deps);
       expect(decision.allow).toBe(false);
       expect(decision.reason).toBe("command_not_allowed");
@@ -64,7 +64,7 @@ describe("interaction guard: Autopilot M3a commands", () => {
       expectedInput: "callback",
     });
 
-    for (const text of ["/jobs", "/job abc", "/ship fix it"]) {
+    for (const text of ["/jobs", "/job abc", "/ship fix it", "/merge 16"]) {
       const decision = resolveInteractionGuardDecision(createContext(text), deps);
       expect(decision.allow).toBe(false);
       expect(decision.reason).toBe("command_not_allowed");

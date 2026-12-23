@@ -85,6 +85,24 @@ describe("Autopilot config parsing", () => {
     ).toBe(5000);
   });
 
+  it("falls back and clamps invalid or extreme merge settings", () => {
+    expect(
+      parseAutopilotConfig({
+        AUTOPILOT_PROJECT_ROOTS: "/tmp/projects",
+        AUTOPILOT_MERGE_TIMEOUT_MINUTES: "0",
+        AUTOPILOT_MERGE_POLL_SECONDS: "-5",
+      }).merge,
+    ).toEqual({ timeoutMinutes: 25, pollSeconds: 15, confirmation: true });
+
+    expect(
+      parseAutopilotConfig({
+        AUTOPILOT_PROJECT_ROOTS: "/tmp/projects",
+        AUTOPILOT_MERGE_TIMEOUT_MINUTES: "99999",
+        AUTOPILOT_MERGE_POLL_SECONDS: "99999",
+      }).merge,
+    ).toEqual({ timeoutMinutes: 1440, pollSeconds: 3600, confirmation: true });
+  });
+
   it("is exposed on the upstream config object", async () => {
     vi.stubEnv("AUTOPILOT_PROJECT_ROOTS", "/tmp/autopilot-roots");
     vi.stubEnv("AUTOPILOT_NOTIFY_MODE", "compact");

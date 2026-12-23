@@ -29,6 +29,7 @@ const COMMAND_DEFINITIONS: BotCommandI18nDefinition[] = [
   { command: "jobs", descriptionKey: "cmd.description.jobs" },
   { command: "job", descriptionKey: "cmd.description.job" },
   { command: "ship", descriptionKey: "cmd.description.ship" },
+  { command: "merge", descriptionKey: "cmd.description.merge" },
   { command: "new", descriptionKey: "cmd.description.new" },
   { command: "abort", descriptionKey: "cmd.description.stop" },
   { command: "detach", descriptionKey: "cmd.description.detach" },

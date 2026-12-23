@@ -7,6 +7,7 @@ const mocked = vi.hoisted(() => ({
   resetInteractionError: vi.fn(),
   handleAgentSelect: vi.fn(),
   handleAutopilotCallback: vi.fn(),
+  handleMergeCallback: vi.fn(),
   handleCommandsCallback: vi.fn(),
   handleCompactConfirm: vi.fn(),
   handleCompactDetails: vi.fn(),
@@ -48,6 +49,9 @@ vi.mock("../../../src/bot/callbacks/agent-selection-callback-handler.js", () => 
 }));
 vi.mock("../../../src/bot/callbacks/autopilot-jobs-callback-handler.js", () => ({
   handleAutopilotCallback: mocked.handleAutopilotCallback,
+}));
+vi.mock("../../../src/bot/callbacks/merge-callback-handler.js", () => ({
+  handleMergeCallback: mocked.handleMergeCallback,
 }));
 vi.mock("../../../src/bot/callbacks/command-catalog-callback-handler.js", () => ({
   handleCommandsCallback: mocked.handleCommandsCallback,
@@ -121,6 +125,7 @@ import { createTestAppContainer } from "../../helpers/app-container.js";
 const tableHandlers = [
   mocked.handleAgentSelect,
   mocked.handleAutopilotCallback,
+  mocked.handleMergeCallback,
   mocked.handleCommandsCallback,
   mocked.handleCompactConfirm,
   mocked.handleCompactDetails,
@@ -191,7 +196,20 @@ describe("bot/callbacks/callback-router", () => {
 
     await callback(ctx);
 
+    expect(mocked.handleMergeCallback).toHaveBeenCalledTimes(1);
     expect(mocked.handleAutopilotCallback).toHaveBeenCalledTimes(1);
+    expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
+  });
+
+  it("routes merge callbacks to the merge handler before the jobs handler", async () => {
+    mocked.handleMergeCallback.mockResolvedValue(true);
+    const callback = registerAndGetCallback();
+    const ctx = createCallbackContext("autopilot:merge:confirm:token");
+
+    await callback(ctx);
+
+    expect(mocked.handleMergeCallback).toHaveBeenCalledTimes(1);
+    expect(mocked.handleAutopilotCallback).not.toHaveBeenCalled();
     expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
   });
 
