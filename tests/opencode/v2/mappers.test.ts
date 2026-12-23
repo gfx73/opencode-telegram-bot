@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { FormInfo, ModelInfo, SessionMessageInfo } from "@opencode/client";
+import type { FormInfo, ModelInfo, SessionInfo, SessionMessageInfo } from "@opencode/client";
 import {
   toFormAnswer,
+  toV1GlobalSession,
   toV1Message,
   toV1Providers,
   toV1Question,
+  toV1Session,
   toV1ToolInput,
   toV1ToolMetadata,
   toV1ToolName,
@@ -346,6 +348,62 @@ describe("opencode/v2/mappers", () => {
     expect(toV1Message(prompt, "ses-1", "D:/repo")?.parts).toEqual(
       expect.arrayContaining([expect.objectContaining({ type: "text", text: "please rename the module" })]),
     );
+  });
+
+  it("carries session metadata into V1 and global session mappings", () => {
+    const metadata = {
+      sessionUi: {
+        origin: "ses_origin",
+        interactive: false,
+        tags: ["queue"],
+      },
+      other: { nested: true },
+    };
+    const session = {
+      id: "ses_1",
+      projectID: "project-1",
+      title: "Task session",
+      agent: "build",
+      model: { id: "model-1", providerID: "provider-1" },
+      cost: 1.5,
+      tokens: { input: 10, output: 2, reasoning: 0, cache: { read: 1, write: 1 } },
+      time: { created: 100, updated: 200 },
+      location: { directory: "/repo" },
+      metadata,
+    } as unknown as SessionInfo;
+
+    const mapped = toV1Session(session);
+    const globalMapped = toV1GlobalSession(session);
+
+    expect(mapped).toMatchObject({
+      id: "ses_1",
+      projectID: "project-1",
+      directory: "/repo",
+      metadata,
+    });
+    expect(globalMapped).toMatchObject({
+      id: "ses_1",
+      projectID: "project-1",
+      directory: "/repo",
+      metadata,
+      project: null,
+    });
+  });
+
+  it("preserves empty metadata and omits absent metadata on mapped sessions", () => {
+    const base = {
+      id: "ses_1",
+      projectID: "project-1",
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      time: { created: 100, updated: 200 },
+      location: { directory: "/repo" },
+    } as unknown as SessionInfo;
+
+    expect(toV1Session({ ...base, metadata: {} })).toMatchObject({ metadata: {} });
+    expect(toV1GlobalSession({ ...base, metadata: {} })).toMatchObject({ metadata: {} });
+    expect(toV1Session(base)).not.toHaveProperty("metadata");
+    expect(toV1GlobalSession(base)).not.toHaveProperty("metadata");
   });
 
   it("folds enabled V2 models into the V1 providers catalog", () => {

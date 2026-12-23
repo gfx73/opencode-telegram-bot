@@ -306,7 +306,7 @@ describe("bot/commands/sessions", () => {
     await sessionsCommand(ctx as never, createDeps());
 
     expect(mocked.sessionListMock).toHaveBeenCalledWith({
-      directory: "/repo",
+      project: "project-1",
       limit: 11,
       roots: true,
     });
@@ -344,7 +344,7 @@ describe("bot/commands/sessions", () => {
       message: { text: " SESSION " },
     } as unknown as Context;
     await handleSessionSearchTextInput(text, createDeps());
-    expect(mocked.sessionListMock).toHaveBeenCalledWith({ directory: "/repo", roots: true });
+    expect(mocked.sessionListMock).toHaveBeenCalledWith({ project: "project-1", roots: true });
     expect(text.reply).toHaveBeenCalledWith(t("sessions.search.results", { query: " SESSION " }));
     expect(text.api.editMessageReplyMarkup).toHaveBeenCalledWith(111, 457);
     const page = createCallbackContext("session:search:page:1", 456);
@@ -471,7 +471,7 @@ describe("bot/commands/sessions", () => {
     const ctx = createCommandContext();
     await sessionsCommand(ctx as never, createDeps());
 
-    expect(mocked.sessionListMock).toHaveBeenLastCalledWith({ directory: "/repo", limit: 22, roots: true });
+    expect(mocked.sessionListMock).toHaveBeenLastCalledWith({ project: "project-1", limit: 22, roots: true });
     expect(getKeyboardButtons(ctx).flat().map((button) => button.callback_data)).toEqual([
       "session:search",
       "session:session-12",
@@ -746,7 +746,7 @@ describe("bot/commands/sessions", () => {
 
     expect(handled).toBe(true);
     expect(mocked.sessionListMock).toHaveBeenCalledWith({
-      directory: "/repo",
+      project: "project-1",
       limit: 21,
       roots: true,
     });

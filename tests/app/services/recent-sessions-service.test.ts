@@ -237,8 +237,37 @@ describe("cross-project recent session snapshot", () => {
     mocked.questions.mockResolvedValue(failure);
     mocked.permissions.mockResolvedValue(failure);
 
-    expect(await loadRecentSessions(10)).toEqual([{ session: session("gone", "/deleted", 1), status: "idle" }]);
+    expect(await loadRecentSessions(10)).toEqual([
+      { session: { ...session("gone", "/deleted", 1), sessionUi: null }, status: "idle" },
+    ]);
     expect(mocked.warn).toHaveBeenCalledTimes(3);
+  });
+
+  it("maps raw metadata and parsed sessionUi onto recent rows", async () => {
+    const metadata = { sessionUi: { origin: "ses_1", interactive: false, tags: ["queue"] } };
+    mocked.list.mockResolvedValue({
+      data: [
+        { ...session("with-ui", "/one", 4), metadata },
+        { ...session("invalid-ui", "/one", 3), metadata: { sessionUi: [] } },
+        session("ordinary", "/one", 2),
+      ],
+      error: null,
+    });
+
+    const rows = await loadRecentSessions(10);
+
+    expect(rows[0]?.session).toMatchObject({
+      id: "with-ui",
+      metadata,
+      sessionUi: { origin: "ses_1", interactive: false, tags: ["queue"] },
+    });
+    expect(rows[1]?.session).toMatchObject({
+      id: "invalid-ui",
+      metadata: { sessionUi: [] },
+      sessionUi: null,
+    });
+    expect(rows[2]?.session).not.toHaveProperty("metadata");
+    expect(rows[2]?.session.sessionUi).toBeNull();
   });
 
   it("keeps a found permission when only the question lookup fails", async () => {

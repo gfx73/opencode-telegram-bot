@@ -24,6 +24,23 @@ See [`NOTICE`](../NOTICE) for provenance and license attribution.
     `dist/cli.js`.
 - repository/homepage/bugs point to `gfx73/opencode-telegram-bot`.
 
+## Generic session metadata contract (`sessionUi`)
+
+The bot reads an optional, generic UI hint contract from session metadata:
+
+```json
+{"sessionUi": {"origin"?: "ses_...", "interactive"?: false, "tags"?: ["queue", "issue:16"]}}
+```
+
+- `origin` is a short `ses_...` session id, `interactive` is a boolean, and `tags`
+  are unique, short, non-empty strings without control characters (at most 8
+  tags of 32 characters).
+- Metadata is untrusted: unknown fields and invalid values are ignored. A missing
+  or non-object `sessionUi` means an ordinary session (`null`); any plain object,
+  even `{}`, marks the session as carrying the contract in list views.
+- The contract is optional and no bot behaviour requires it yet; session list
+  rows expose the raw `metadata` and parsed `sessionUi` for UI consumers.
+
 ## Upstream sync
 
 Keep fork changes additive under `src/autopilot/` and limit edits to upstream

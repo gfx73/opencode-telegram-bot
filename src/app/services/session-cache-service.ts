@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { opencodeClient, opencodeServerVersion } from "../../opencode/client.js";
@@ -7,6 +6,7 @@ import { isServerUnavailableError } from "../../utils/opencode-error.js";
 import { isRecord } from "../../utils/type-guards.js";
 import { logger } from "../../utils/logger.js";
 import type { CachedSessionDirectory, SessionDirectoryProject } from "../types/session.js";
+import { createVirtualProjectId } from "./session-project-id.js";
 
 interface SessionDirectoryCacheData {
   version: 1;
@@ -180,11 +180,6 @@ function buildListParams(options?: {
     limit: INCREMENTAL_SYNC_LIMIT,
     start: Math.max(0, cacheData.lastSyncedUpdatedAt - SYNC_SAFETY_WINDOW_MS),
   };
-}
-
-function createVirtualProjectId(worktree: string): string {
-  const hash = createHash("sha1").update(worktree).digest("hex").slice(0, 16);
-  return `dir_${hash}`;
 }
 
 async function runSync(options?: { force?: boolean }): Promise<void> {

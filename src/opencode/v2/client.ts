@@ -43,6 +43,14 @@ interface V2ClientOptions {
 
 export type V2InboxDelivery = "steer" | "queue";
 
+/** Session list filters accepted by the adapter, including the V2 project filter. */
+export interface SessionListParams {
+  directory?: string;
+  project?: string;
+  limit?: number;
+  roots?: boolean;
+}
+
 interface PromptParams {
   sessionID: string;
   agent?: string;
@@ -623,12 +631,19 @@ export function createV2OpencodeClient(options: V2ClientOptions): OpencodeClient
           });
           return { sessions: result.data.map(toV1Session), next: result.cursor?.next };
         }),
-      list: (params: { directory?: string; limit?: number; roots?: boolean }) =>
+      list: (params: SessionListParams) =>
         run(async () => {
+          // A project filter covers all locations of that project; directory is
+          // only the fallback for folders without a real OpenCode project id.
+          const location = params.project
+            ? { project: params.project }
+            : params.directory
+              ? { directory: params.directory }
+              : {};
           if (params.limit) {
             const result = await client.session.list({
               order: "desc",
-              ...(params.directory ? { directory: params.directory } : {}),
+              ...location,
               ...(params.limit ? { limit: params.limit } : {}),
               ...(params.roots ? { parentID: null } : {}),
             });
@@ -647,7 +662,7 @@ export function createV2OpencodeClient(options: V2ClientOptions): OpencodeClient
                 ? { cursor }
                 : {
                     order: "desc",
-                    ...(params.directory ? { directory: params.directory } : {}),
+                    ...location,
                     ...(params.roots ? { parentID: null } : {}),
                   }),
             });

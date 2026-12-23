@@ -698,6 +698,77 @@ describe("opencode/v2/client", () => {
     expect(fake.client.session.list).toHaveBeenCalledTimes(3);
   });
 
+  it("lists sessions by project across pages, carrying metadata through", async () => {
+    const metadata = { sessionUi: { origin: "ses_origin", interactive: false, tags: ["queue"] } };
+    fake.client.session.list
+      .mockResolvedValueOnce({
+        data: [{ ...SESSION, metadata }],
+        cursor: { next: "cursor-1" },
+      })
+      .mockResolvedValueOnce({ data: [{ ...SESSION, id: "ses-2" }], cursor: {} });
+    const client = createClient() as unknown as {
+      session: {
+        list: (params: {
+          project?: string;
+          directory?: string;
+          roots?: boolean;
+        }) => Promise<{ data?: Array<{ id: string; metadata?: unknown }>; error?: unknown }>;
+      };
+    };
+
+    const result = await client.session.list({
+      project: "project-1",
+      directory: "D:/repo",
+      roots: true,
+    });
+
+    expect(fake.client.session.list).toHaveBeenNthCalledWith(1, {
+      limit: 100,
+      order: "desc",
+      project: "project-1",
+      parentID: null,
+    });
+    expect(fake.client.session.list).toHaveBeenNthCalledWith(2, {
+      limit: 100,
+      cursor: "cursor-1",
+    });
+    expect(result.data?.map((session) => session.id)).toEqual(["ses-1", "ses-2"]);
+    expect(result.data?.[0]?.metadata).toEqual(metadata);
+  });
+
+  it("keeps a limited project-filtered session list to one request", async () => {
+    fake.client.session.list.mockResolvedValue({
+      data: [SESSION],
+      cursor: { next: "cursor-1" },
+    });
+    const client = createClient() as unknown as {
+      session: {
+        list: (params: {
+          project?: string;
+          directory?: string;
+          limit?: number;
+          roots?: boolean;
+        }) => Promise<{ data?: Array<{ id: string }>; error?: unknown }>;
+      };
+    };
+
+    const result = await client.session.list({
+      project: "project-1",
+      directory: "D:/repo",
+      limit: 11,
+      roots: true,
+    });
+
+    expect(fake.client.session.list).toHaveBeenCalledTimes(1);
+    expect(fake.client.session.list).toHaveBeenCalledWith({
+      order: "desc",
+      project: "project-1",
+      limit: 11,
+      parentID: null,
+    });
+    expect(result.data?.map((session) => session.id)).toEqual(["ses-1"]);
+  });
+
   it("keeps the session list to one request when a limit is asked for", async () => {
     fake.client.session.list.mockResolvedValue({ data: [SESSION], cursor: { next: "cursor-1" } });
 
