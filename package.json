@@ -1,11 +1,12 @@
 {
-  "name": "@grinev/opencode-telegram-bot",
-  "version": "0.31.0",
-  "description": "Telegram bot client for OpenCode to run and monitor coding tasks from chat.",
+  "name": "@gfx73/opencode-telegram-bot",
+  "version": "0.31.0-autopilot.1",
+  "description": "Autopilot fork of the Telegram bot client for OpenCode to run and monitor coding tasks from chat.",
   "type": "module",
   "main": "./dist/index.js",
   "bin": {
-    "opencode-telegram": "dist/cli.js"
+    "opencode-telegram": "dist/cli.js",
+    "opencode-telegram-autopilot": "dist/cli.js"
   },
   "exports": {
     ".": "./dist/index.js",
@@ -15,6 +16,8 @@
     "dist",
     "README.md",
     "LICENSE",
+    "NOTICE",
+    "docs/fork.md",
     ".env.example"
   ],
   "engines": {
@@ -35,7 +38,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/grinev/opencode-telegram-bot.git"
+    "url": "git+https://github.com/gfx73/opencode-telegram-bot.git"
   },
   "keywords": [
     "opencode",
@@ -48,9 +51,9 @@
   "author": "grinev",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/grinev/opencode-telegram-bot/issues"
+    "url": "https://github.com/gfx73/opencode-telegram-bot/issues"
   },
-  "homepage": "https://github.com/grinev/opencode-telegram-bot#readme",
+  "homepage": "https://github.com/gfx73/opencode-telegram-bot#readme",
   "dependencies": {
     "@breezystack/lamejs": "1.2.7",
     "@google-cloud/text-to-speech": "^6.4.0",

@@ -64,6 +64,7 @@ function parseCallbackPrefix(data: string): string | null {
 export function registerCallbackRouter(bot: Bot<Context>, deps: CallbackRouterDeps): void {
   const { container } = deps;
   const botDeps = { ...container, bot };
+  // autopilot hook: add Autopilot callback prefixes (for example autopilot:merge) here (M3).
   const routes = new Map<string, CallbackRoute>([
     [
       "agent",

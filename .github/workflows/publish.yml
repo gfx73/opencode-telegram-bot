@@ -1,183 +1,146 @@
-name: Publish
+name: Publish fork release
+
+# Fork release workflow. The upstream npm publishing workflow has been disabled for
+# this fork: this workflow never publishes to npm (in particular it can never
+# publish to the upstream @grinev scope). It builds the package with
+# `npm pack`, records a sha256 checksum, and attaches both to a GitHub Release.
+# The owner creates and pushes the release tag manually (see docs/fork.md).
 
 on:
   push:
-    branches:
-      - main
+    tags:
+      - "v*-autopilot.*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing fork release tag (for example v0.31.0-autopilot.1)
+        required: true
+        type: string
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 concurrency:
-  group: publish-${{ github.workflow }}-${{ github.ref }}
+  group: publish-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish from main version bump
-    if: github.event.repository.fork != true
+    name: Build and publish GitHub Release
+    # Fork guard: only the fork repository may run this workflow.
+    if: github.repository == 'gfx73/opencode-telegram-bot'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     outputs:
-      should_release: ${{ steps.determine.outputs.should_release }}
-      tag_name: ${{ steps.determine.outputs.tag_name }}
-      is_prerelease: ${{ steps.determine.outputs.is_prerelease }}
+      tag_name: ${{ steps.release.outputs.tag }}
 
     steps:
-      - name: Checkout
+      - name: Resolve release tag
+        id: release
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-autopilot\.[0-9]+$ ]]; then
+            echo "Unsupported fork release tag: $TAG" >&2
+            echo "Expected format: vX.Y.Z-autopilot.N (for example v0.31.0-autopilot.1)" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout release tag
         uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
           fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: "https://registry.npmjs.org"
           cache: npm
 
-      - name: Show tool versions
-        run: |
-          node --version
-          npm --version
-
-      - name: Determine release state
-        id: determine
+      - name: Verify fork package identity
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-
           PACKAGE_NAME=$(node -p "require('./package.json').name")
-          CURRENT_VERSION=$(node -p "require('./package.json').version")
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          TAG_VERSION="${TAG#v}"
 
-          echo "package_name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
-          echo "current_version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
-
-          STABLE_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+$'
-          RC_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$'
-
-          if [[ "$CURRENT_VERSION" =~ $STABLE_PATTERN ]]; then
-            echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
-            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
-          elif [[ "$CURRENT_VERSION" =~ $RC_PATTERN ]]; then
-            echo "dist_tag=next" >> "$GITHUB_OUTPUT"
-            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Unsupported version format: $CURRENT_VERSION"
-            echo "Allowed formats: X.Y.Z and X.Y.Z-rc.N"
+          if [[ "$PACKAGE_NAME" == @grinev/* ]]; then
+            echo "Refusing to release package with upstream scope: $PACKAGE_NAME" >&2
             exit 1
           fi
-
-          git fetch --tags --force
-          TAG_NAME="v$CURRENT_VERSION"
-          if git tag -l "$TAG_NAME" | grep -q "$TAG_NAME"; then
-            echo "Tag already exists: $TAG_NAME"
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [[ "$PACKAGE_NAME" != "@gfx73/opencode-telegram-bot" ]]; then
+            echo "Unexpected package name for this fork: $PACKAGE_NAME" >&2
+            exit 1
           fi
-
-          echo "Release candidate detected: tag is missing for current package version"
-
-          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
-          echo "should_release=true" >> "$GITHUB_OUTPUT"
-
-      - name: No release needed
-        if: steps.determine.outputs.should_release != 'true'
-        run: 'echo "Skipping publish: no eligible version bump detected"'
-
-      - name: Ensure npm version is not already published
-        if: steps.determine.outputs.should_release == 'true'
-        run: |
-          set -euo pipefail
-          PACKAGE_NAME="${{ steps.determine.outputs.package_name }}"
-          CURRENT_VERSION="${{ steps.determine.outputs.current_version }}"
-          if npm view "$PACKAGE_NAME@$CURRENT_VERSION" version >/dev/null 2>&1; then
-            echo "Version already exists on npm: $PACKAGE_NAME@$CURRENT_VERSION"
+          if [[ "$PACKAGE_VERSION" != "$TAG_VERSION" ]]; then
+            echo "Tag version $TAG_VERSION does not match package.json version $PACKAGE_VERSION" >&2
             exit 1
           fi
 
       - name: Install dependencies
-        if: steps.determine.outputs.should_release == 'true'
         run: npm ci
 
       - name: Lint
-        if: steps.determine.outputs.should_release == 'true'
         run: npm run lint
 
       - name: Typecheck
-        if: steps.determine.outputs.should_release == 'true'
         run: npm run typecheck
 
       - name: Build
-        if: steps.determine.outputs.should_release == 'true'
         run: npm run build
 
       - name: Test
-        if: steps.determine.outputs.should_release == 'true'
         run: npm run test
 
-      - name: Generate release notes
-        if: steps.determine.outputs.should_release == 'true'
-        id: notes
+      - name: Prepare release notes
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          CURRENT_VERSION="${{ steps.determine.outputs.current_version }}"
-          BODY_FILE="$RUNNER_TEMP/release-notes.md"
-          CURATED_FILE="docs/release-notes/v${CURRENT_VERSION}.md"
-
-          # Prefer curated release notes committed alongside the version bump;
-          # fall back to generating them from the commit log when absent.
+          TAG_VERSION="${TAG#v}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          CURATED_FILE="docs/release-notes/v${TAG_VERSION}.md"
           if [[ -f "$CURATED_FILE" ]]; then
-            echo "Using curated release notes: $CURATED_FILE"
-            cp "$CURATED_FILE" "$BODY_FILE"
+            cp "$CURATED_FILE" "$NOTES_FILE"
           else
-            echo "No curated release notes found; generating from commit log"
-            node scripts/generate-release-notes.mjs \
-              --version "$CURRENT_VERSION" \
-              --repo "$GITHUB_REPOSITORY" \
-              --output "$BODY_FILE"
+            {
+              echo "Autopilot fork release ${TAG}."
+              echo
+              echo "Derived from upstream grinev/opencode-telegram-bot v0.31.0 (commit 3841f74546898cbc2968809b02810dd96f6ccec3)."
+            } > "$NOTES_FILE"
           fi
+          echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
+        id: notes
 
-          echo "body_file=$BODY_FILE" >> "$GITHUB_OUTPUT"
-
-      - name: Publish to npm
-        if: steps.determine.outputs.should_release == 'true'
-        run: |
-          if [ "${{ github.event.repository.private }}" = "true" ]; then
-            echo "Private repository detected: publishing without provenance"
-            npm publish --access public --tag ${{ steps.determine.outputs.dist_tag }}
-          else
-            echo "Public repository detected: publishing with provenance"
-            npm publish --access public --tag ${{ steps.determine.outputs.dist_tag }} --provenance
-          fi
-
-      - name: Create and push git tag
-        if: steps.determine.outputs.should_release == 'true'
+      - name: Build release tarball and checksum
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "${{ steps.determine.outputs.tag_name }}"
-          git push origin "${{ steps.determine.outputs.tag_name }}"
+          mkdir -p release
+          npm pack --pack-destination release
+          TARBALL=$(find release -maxdepth 1 -type f -name '*.tgz' -print -quit)
+          if [[ -z "$TARBALL" ]]; then
+            echo "npm pack did not produce a tarball" >&2
+            exit 1
+          fi
+          TARBALL_NAME=$(basename "$TARBALL")
+          (cd release && sha256sum "$TARBALL_NAME" > "${TARBALL_NAME}.sha256")
+          ls -l release
 
       - name: Create GitHub release
-        if: steps.determine.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.determine.outputs.tag_name }}
-          name: ${{ steps.determine.outputs.tag_name }}
-          body_path: ${{ steps.notes.outputs.body_file }}
-          prerelease: ${{ steps.determine.outputs.is_prerelease == 'true' }}
-
-  publish_container:
-    name: Publish container image
-    needs: publish
-    if: needs.publish.outputs.should_release == 'true'
-    uses: ./.github/workflows/container-image.yml
-    with:
-      tag: ${{ needs.publish.outputs.tag_name }}
-      publish_latest: ${{ needs.publish.outputs.is_prerelease == 'false' }}
-    permissions:
-      contents: read
-      packages: write
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: ${{ steps.release.outputs.tag }}
+          body_path: ${{ steps.notes.outputs.notes_file }}
+          files: |
+            release/*.tgz
+            release/*.sha256

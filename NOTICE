@@ -1,0 +1,23 @@
+NOTICE
+======
+
+opencode-telegram-bot
+Copyright (c) 2026 Ruslan Grinev
+
+This repository is a fork maintained by gfx73:
+
+  https://github.com/gfx73/opencode-telegram-bot
+
+It is derived from the upstream project:
+
+  https://github.com/grinev/opencode-telegram-bot
+  Pinned baseline: v0.31.0 (commit 3841f74546898cbc2968809b02810dd96f6ccec3)
+
+The upstream project and this fork are distributed under the MIT License.
+Fork-specific modifications are provided under the same MIT License. See
+LICENSE for the full license text.
+
+Purpose of the fork: integrate Autopilot's local job journal with the Telegram
+bot (job journal reader, job status/detail commands, rendering of full,
+compact, and slim job updates, and an owner-confirmed merge flow) while
+keeping the upstream Telegram/OpenCode bot behavior intact.

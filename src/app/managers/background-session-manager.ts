@@ -213,6 +213,7 @@ class BackgroundSessionTracker {
   }
 
   private shouldIgnoreSession(sessionId: string): boolean {
+    // autopilot hook: also ignore active job root/child sessions here (M1).
     return (
       this.childSessionIds.has(sessionId) ||
       isScheduledTaskSessionIgnored(sessionId)

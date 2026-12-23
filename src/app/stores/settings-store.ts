@@ -261,6 +261,7 @@ export function setShowAssistantRunFooter(enabled: boolean): void {
   void writeSettingsFile(currentSettings);
 }
 
+// autopilot hook: add Autopilot settings getters/setters (for example showAutopilotJobs) here (M3).
 export function getShowBackgroundSessionNotifications(): boolean {
   return currentSettings.showBackgroundSessionNotifications ?? true;
 }
