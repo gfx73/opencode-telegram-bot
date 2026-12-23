@@ -16,9 +16,13 @@ concurrency:
 
 jobs:
   quality:
-    name: Lint, Typecheck, Build, Test
+    name: Lint, Typecheck, Build, Test (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22.14", "24", "26"]
 
     steps:
       - name: Checkout
@@ -27,7 +31,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.14
+          node-version: ${{ matrix.node-version }}
           cache: npm
 
       - name: Install dependencies

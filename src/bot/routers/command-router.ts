@@ -87,6 +87,7 @@ export function registerCommandRouter(bot: Bot<Context>, deps: CommandRouterDeps
     await next();
   });
 
+  // autopilot hook: register Autopilot command handlers here (M1/M3).
   bot.command("start", (ctx) => startCommand(ctx, container));
   bot.command("help", helpCommand);
   bot.command("status", (ctx) => statusCommand(ctx, container));

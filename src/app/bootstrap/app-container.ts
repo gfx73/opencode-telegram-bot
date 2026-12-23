@@ -89,6 +89,7 @@ export interface AppContainer {
    * is gone: the poll on screen closes as not answered, running lines end, no footer.
    */
   endRunLostWithServer(reason: string): Promise<void>;
+  // autopilot hook: expose the Autopilot job monitor service and its lifecycle here (M1).
   /**
    * Stops ready-restore, the model catalog wait, event listening and the heartbeat,
    * and clears runtime state.

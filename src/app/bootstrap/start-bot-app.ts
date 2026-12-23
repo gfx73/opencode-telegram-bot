@@ -209,6 +209,7 @@ export async function startBotApp(): Promise<void> {
   // The server may have been started together with the bot and still be registering providers.
   startModelCatalogWarmup();
   await reconcileStoredModelSelection();
+  // autopilot hook: start/stop the Autopilot job monitor with the bot lifecycle (M1).
   const container = createAppContainer();
   registerOpenCodeReadyRefreshHandler(container);
   const { healthServer, opencodeAutoRestartService, scheduledTaskRuntime } = container;

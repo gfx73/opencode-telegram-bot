@@ -280,6 +280,7 @@ const opencodeServerVersion = getOptionalOpencodeServerVersionEnvVar("OPENCODE_S
 const opencodeServerMode = resolveOpencodeServerMode(opencodeServerVersion);
 const projectFolders = readProjectFolderConfig(process.env);
 
+// autopilot hook: parse AUTOPILOT_* env keys and expose fork config here (M1).
 export const config = {
   telegram: buildTelegramConfig(),
   opencode: {

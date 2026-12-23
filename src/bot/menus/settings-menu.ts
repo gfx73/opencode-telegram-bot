@@ -129,6 +129,7 @@ export function buildSettingsMenuView(): { text: string; keyboard: InlineKeyboar
       SETTINGS_PROMPT_QUEUE_CALLBACK,
     );
 
+  // autopilot hook: add the Autopilot job updates toggle row here (M3).
   return {
     text: t("settings.menu.title"),
     keyboard,
