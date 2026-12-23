@@ -8,7 +8,7 @@ baseline and adds Autopilot job journal integration:
 - the Python Autopilot local runner owns git/worktree/PR/queue work and writes
   a durable job journal (`.autopilot/jobs/<id>.json` + `<id>.events.jsonl`);
 - the fork discovers those journals, renders job progress in Telegram, and adds
-  `/jobs`, `/job`, and `/ship` (M1–M3a); `/merge` is a separate follow-up (M3b).
+  `/jobs`, `/job`, `/ship`, and the owner-confirmed `/merge` command (M1–M3b).
 
 The upstream `LICENSE` is unchanged (MIT, Copyright (c) 2026 Ruslan Grinev).
 See [`NOTICE`](../NOTICE) for provenance and license attribution.
@@ -118,9 +118,54 @@ compatible with the supported runtimes.
   job's own `notify: off` still stays silent when updates are on.
 - `/status` adds `Autopilot jobs: N active` when the integration is enabled
   (omitted when no roots are configured).
-- `/jobs`, `/job`, and `/ship` are allowed by the interaction guard while the
-  agent is busy with no blocking prompt/interaction active; they do not bypass
-  permission/question interactions.
+- `/jobs`, `/job`, `/ship`, and `/merge` are allowed by the interaction guard
+  while the agent is busy with no blocking prompt/interaction active; they do
+  not bypass permission/question interactions.
+
+## M3b `/merge` command
+
+`/merge <target> [--base BRANCH] [--squash] [--no-wait] [--timeout-minutes N] [--poll-seconds S]`
+merges an explicitly owner-requested PR through the project's approved
+`scripts/autopilot-local merge` runner (falling back to
+`python3 -m autopilot_lane.local_runner --repo <projectRoot> merge ...` with the
+wrapper's `PYTHONPATH` rules when no executable wrapper exists).
+
+- **Targets:** PR number (`16` or `#16`), same-repository PR URL, branch name,
+  or detached job id. Targets are validated (non-empty, no newlines/control
+  chars/whitespace, at most 200 chars) and passed as a single argv element;
+  only `--base`, `--squash`, `--no-wait`, `--timeout-minutes`, and
+  `--poll-seconds` are accepted. Unknown flags such as `--admin` or `--force`
+  are rejected. The bot never runs raw GitHub CLI merge commands or network
+  API calls itself.
+- **Project resolution:** uses the currently selected project; a linked git
+  worktree resolves to its main repository root. The resolved root must be
+  under the configured Autopilot project roots (`AUTOPILOT_PROJECT_ROOTS` or
+  `PROJECT_FOLDERS_INCLUDE`), otherwise `/merge` refuses with a clear message.
+- **Confirmation:** enabled by default (`AUTOPILOT_MERGE_CONFIRMATION=true`).
+  `/merge` replies with project name/path, raw target, flags, and a warning
+  that drafts are marked ready, checks are awaited, the merge uses a merge
+  commit and deletes the branch (irreversible), plus inline
+  `✅ Confirm merge` / `✖ Cancel` buttons (`autopilot:merge:confirm:<token>` /
+  `autopilot:merge:cancel:<token>`). Tokens are random UUIDs pending for ~120s
+  and scoped to the owner chat/user; expired, reused, unknown, or foreign-chat
+  tokens are rejected without executing. Only one confirmation is pending per
+  chat/project. With `AUTOPILOT_MERGE_CONFIRMATION=false`, an explicit
+  `/merge <target>` executes directly (still owner-only).
+- **Execution:** `/merge` is unavailable in task/job mode (`AUTOPILOT_TASK_MODE`
+  or `AUTOPILOT_JOB_ID` set), strips both markers from the child environment,
+  and enforces a per-project in-flight lock. A silent progress message is
+  edited with elapsed time every ~10s while checks are awaited; the single
+  final normal notification reports the merge commit/PR URL/runner summary or
+  a sanitized failure/refusal with a hint (for example `gh auth login`,
+  pending/failed checks, fork/base/closed/draft refusals). The child timeout is
+  `AUTOPILOT_MERGE_TIMEOUT_MINUTES * 60 + 60s` and the process tree is killed
+  on timeout/shutdown. `AUTOPILOT_MERGE_POLL_SECONDS` is the default runner poll
+  interval.
+- **Callbacks:** the merge callback handler answers the callback query,
+  validates token/chat/user/expiry/state, removes the inline keyboard, then
+  runs the merge or clears the cancelled confirmation. Callback tokens fit
+  Telegram's 64-byte `callback_data` limit (`autopilot:merge:confirm:<uuid>` is
+  60 bytes).
 
 ## M1 hook points
 

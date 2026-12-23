@@ -29,6 +29,7 @@ import { usageCommand } from "../commands/usage-command.js";
 import { jobsCommand } from "../commands/jobs-command.js";
 import { jobCommand } from "../commands/job-command.js";
 import { shipCommand } from "../commands/ship-command.js";
+import { mergeCommand } from "../commands/merge-command.js";
 import { BOT_COMMANDS } from "../commands/definitions.js";
 import { isKnownCommand } from "./command-utils.js";
 import { logger } from "../../utils/logger.js";
@@ -97,6 +98,7 @@ export function registerCommandRouter(bot: Bot<Context>, deps: CommandRouterDeps
   bot.command("jobs", (ctx) => jobsCommand(ctx, container));
   bot.command("job", (ctx) => jobCommand(ctx, container));
   bot.command("ship", (ctx) => shipCommand(ctx, botDeps));
+  bot.command("merge", (ctx) => mergeCommand(ctx, container));
   if (isKnownCommand("usage")) {
     bot.command("usage", usageCommand);
   }

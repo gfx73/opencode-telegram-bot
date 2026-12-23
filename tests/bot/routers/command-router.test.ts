@@ -39,6 +39,7 @@ describe("bot/routers/command-router", () => {
       "jobs",
       "job",
       "ship",
+      "merge",
       "settings",
       "opencode_start",
       "opencode_stop",

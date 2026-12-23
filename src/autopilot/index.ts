@@ -17,3 +17,5 @@ export * from "./job-command-helpers.js";
 export * from "./job-session-registry.js";
 export * from "./job-renderer.js";
 export * from "./job-monitor-service.js";
+export * from "./merge-service.js";
+export * from "./merge-flow.js";

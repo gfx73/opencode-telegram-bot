@@ -128,6 +128,15 @@ export function parseAutopilotConfig(
     DEFAULT_PROJECT_SCAN_DEPTH,
   );
 
+  const mergeTimeoutMinutes = parsePositiveInt(
+    readEnv(env, "AUTOPILOT_MERGE_TIMEOUT_MINUTES"),
+    DEFAULT_MERGE_TIMEOUT_MINUTES,
+  );
+  const mergePollSeconds = parsePositiveInt(
+    readEnv(env, "AUTOPILOT_MERGE_POLL_SECONDS"),
+    DEFAULT_MERGE_POLL_SECONDS,
+  );
+
   return {
     enabled: explicitlyEnabled && projectRoots.length > 0,
     projectRoots,
@@ -150,14 +159,8 @@ export function parseAutopilotConfig(
       DEFAULT_STATE_PRUNE_DAYS,
     ),
     merge: {
-      timeoutMinutes: parsePositiveInt(
-        readEnv(env, "AUTOPILOT_MERGE_TIMEOUT_MINUTES"),
-        DEFAULT_MERGE_TIMEOUT_MINUTES,
-      ),
-      pollSeconds: parsePositiveInt(
-        readEnv(env, "AUTOPILOT_MERGE_POLL_SECONDS"),
-        DEFAULT_MERGE_POLL_SECONDS,
-      ),
+      timeoutMinutes: Math.min(24 * 60, Math.max(1, mergeTimeoutMinutes)),
+      pollSeconds: Math.min(3600, Math.max(1, mergePollSeconds)),
       confirmation: parseBoolean(readEnv(env, "AUTOPILOT_MERGE_CONFIRMATION"), true),
     },
   };

@@ -44,6 +44,7 @@ const BUSY_ALLOWED_OUTSIDE_INTERACTION_COMMANDS = new Set<string>([
   "/jobs",
   "/job",
   "/ship",
+  "/merge",
 ]);
 
 function isBusyAllowedOutsideInteraction(command: string | undefined): boolean {
