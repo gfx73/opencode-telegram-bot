@@ -15,13 +15,14 @@ describe("recent session buttons", () => {
       row("z", "/third", "permission"),
       row("i", "/idle", "idle"),
     ]);
-    const buttons = keyboard.inline_keyboard.flat();
+    const buttons = keyboard.inline_keyboard.filter((row) => row.length > 0).map((row) => row[0]);
     expect(buttons[0]?.text).toContain("⏳ [alpha/shared]");
     expect(buttons[1]?.text).toContain("❓ [beta/shared]");
     expect(buttons[2]?.text).toContain("🔐 [third]");
     expect(buttons[3]?.text).toContain("○ [idle]");
-    expect(buttons.every((button) => [...button.text].length <= 64)).toBe(true);
-    expect(buttons.map((button) => "callback_data" in button ? button.callback_data : null)).toEqual(["recent:0", "recent:1", "recent:2", "recent:3"]);
+    expect(buttons.every((button) => button && [...button.text].length <= 64)).toBe(true);
+    expect(buttons.map((button) => button && "callback_data" in button ? button.callback_data : null)).toEqual(["recent:0", "recent:1", "recent:2", "recent:3"]);
+    expect(keyboard.inline_keyboard.flat().every((button) => [...button.text].length <= 64)).toBe(true);
     expect(text).toContain("⏳");
     expect(text).toContain("🔐");
   });
@@ -31,10 +32,12 @@ describe("recent session buttons", () => {
       row("a", "/work/very-long-common-prefix-northern-folder/shared-repository-with-a-long-name", "idle"),
       row("b", "/work/very-long-common-prefix-southern-folder/shared-repository-with-a-long-name", "idle"),
     ]);
-    const labels = keyboard.inline_keyboard.flat().map((button) => button.text);
+    const labels = keyboard.inline_keyboard
+      .filter((row) => row.length > 0)
+      .map((row) => row[0]?.text ?? "");
     expect(labels[0]).toContain("northern");
     expect(labels[1]).toContain("southern");
-    expect(labels.every((label) => [...label].length <= 64)).toBe(true);
+    expect(keyboard.inline_keyboard.flat().every((button) => [...button.text].length <= 64)).toBe(true);
   });
 
   it("retains the difference inside a long parent segment", () => {
@@ -44,10 +47,12 @@ describe("recent session buttons", () => {
       row("a", `${prefix}NORTH${suffix}`, "idle"),
       row("b", `${prefix}SOUTH${suffix}`, "idle"),
     ]);
-    const labels = keyboard.inline_keyboard.flat().map((button) => button.text);
+    const labels = keyboard.inline_keyboard
+      .filter((row) => row.length > 0)
+      .map((row) => row[0]?.text ?? "");
     expect(labels[0]).toContain("NORTH");
     expect(labels[1]).toContain("SOUTH");
-    expect(labels.every((label) => [...label].length <= 64)).toBe(true);
+    expect(keyboard.inline_keyboard.flat().every((button) => [...button.text].length <= 64)).toBe(true);
   });
 
   it("distinguishes three paths sharing an early difference but diverging again later", () => {
@@ -58,9 +63,11 @@ describe("recent session buttons", () => {
       row("b", `${base}SOUTH${"b".repeat(20)}WEST${"b".repeat(20)}/shared`, "idle"),
       row("c", `${base}SOUTH${"b".repeat(20)}EAST${"b".repeat(20)}/shared`, "idle"),
     ]);
-    const labels = keyboard.inline_keyboard.flat().map((button) => button.text);
+    const labels = keyboard.inline_keyboard
+      .filter((row) => row.length > 0)
+      .map((row) => row[0]?.text ?? "");
     expect(new Set(labels).size).toBe(3);
-    expect(labels.every((label) => [...label].length <= 64)).toBe(true);
+    expect(keyboard.inline_keyboard.flat().every((button) => [...button.text].length <= 64)).toBe(true);
   });
 
   it("shows an unread reply with its own symbol in the buttons and the legend", () => {

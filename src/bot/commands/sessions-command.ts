@@ -53,13 +53,17 @@ export async function sessionsCommand(
       return;
     }
 
-    const { text, keyboard } = buildSessionSelectionMenuView(firstPage, pageSize);
+    const { text, keyboard, deleteRevision } = buildSessionSelectionMenuView(firstPage, pageSize);
 
     await replyWithInlineMenu(ctx, {
       menuKind: "session",
       text,
       keyboard,
-      metadata: { sessionDirectories: bindSessionDirectories(firstPage.sessions) },
+      metadata: {
+        sessionDirectories: bindSessionDirectories(firstPage.sessions),
+        // autopilot hook: bind rendered delete rows to the active menu state (M4).
+        sessionDeleteRevision: deleteRevision,
+      },
     }, deps);
   } catch (error) {
     logger.error("[Sessions] Error fetching sessions:", error);

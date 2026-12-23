@@ -5,6 +5,11 @@ import type { SessionListItem, SessionPage } from "../../app/services/session-li
 import { getCurrentSession } from "../../app/stores/settings-store.js";
 import type { BackgroundSessionNotificationKind } from "../../app/managers/background-session-manager.js";
 import { newInlineRowRevision } from "./inline-row-revision.js";
+// autopilot hook: add the fork's session delete action to rendered menus (M4).
+import {
+  appendSessionDeleteButton,
+  registerSessionDeleteMenu,
+} from "../../autopilot/session-delete-menu.js";
 
 export const SESSION_CALLBACK_PREFIX = "session:";
 /** A session title never approaches this; the cap keeps a typed query sendable. */
@@ -114,11 +119,26 @@ function buildSessionsKeyboard(
   pageData: SessionPage,
   pageSize: number,
   searchRevision?: string,
-): InlineKeyboard {
+  searchQuery?: string,
+): { keyboard: InlineKeyboard; deleteRevision: string } {
   const keyboard = new InlineKeyboard();
   const localeForDate = getDateLocale();
   const pageStartIndex = pageData.page * pageSize;
   const currentId = getCurrentSession()?.id;
+  // autopilot hook: register the rendered rows for session deletion (M4).
+  const deleteMenu = registerSessionDeleteMenu({
+    kind: searchRevision ? "session-search" : "session",
+    rows: pageData.sessions.map((session) => ({
+      sessionId: session.id,
+      directory: session.directory,
+      title: session.title,
+    })),
+    refresh: {
+      page: pageData.page,
+      pageSize,
+      ...(searchQuery !== undefined ? { query: searchQuery } : {}),
+    },
+  });
 
   if (!searchRevision) keyboard.text(t("sessions.search.button"), "session:search").row();
 
@@ -126,14 +146,15 @@ function buildSessionsKeyboard(
     const date = new Date(session.time.created).toLocaleDateString(localeForDate);
     const marker = session.id === currentId ? `${t("sessions.current_marker")} ` : "";
     const label = `${pageStartIndex + index + 1}. ${marker}${formatSessionTitle(session.title)} (${date})`;
-    keyboard
-      .text(
-        label,
-        searchRevision
-          ? `session:search:result:${searchRevision}:${pageStartIndex + index}`
-          : `${SESSION_CALLBACK_PREFIX}${session.id}`,
-      )
-      .row();
+    keyboard.text(
+      label,
+      searchRevision
+        ? `session:search:result:${searchRevision}:${pageStartIndex + index}`
+        : `${SESSION_CALLBACK_PREFIX}${session.id}`,
+    );
+    // autopilot hook: offer explicit session deletion beside each row (M4).
+    appendSessionDeleteButton(keyboard, deleteMenu.revision, index);
+    keyboard.row();
   });
 
   if (pageData.page > 0) {
@@ -158,7 +179,7 @@ function buildSessionsKeyboard(
     keyboard.row();
   }
 
-  return keyboard;
+  return { keyboard, deleteRevision: deleteMenu.revision };
 }
 
 export function buildSessionSearchView(
@@ -169,7 +190,7 @@ export function buildSessionSearchView(
 ) {
   const start = page * pageSize;
   const rowRevision = newInlineRowRevision();
-  const keyboard = buildSessionsKeyboard(
+  const { keyboard, deleteRevision } = buildSessionsKeyboard(
     {
       sessions: sessions.slice(start, start + pageSize),
       page,
@@ -177,6 +198,7 @@ export function buildSessionSearchView(
     },
     pageSize,
     rowRevision,
+    query,
   );
   keyboard
     .text(t("sessions.search.again"), "session:search:again")
@@ -187,15 +209,17 @@ export function buildSessionSearchView(
       : page === 0
         ? t("sessions.search.results", { query })
         : t("sessions.search.results_page", { query, page: page + 1 });
-  return { text, keyboard, rowRevision };
+  return { text, keyboard, rowRevision, deleteRevision };
 }
 
 export function buildSessionSelectionMenuView(
   pageData: SessionPage,
   pageSize: number,
-): { text: string; keyboard: InlineKeyboard } {
+): { text: string; keyboard: InlineKeyboard; deleteRevision: string } {
+  const { keyboard, deleteRevision } = buildSessionsKeyboard(pageData, pageSize);
   return {
     text: formatSessionsSelectText(pageData.page),
-    keyboard: buildSessionsKeyboard(pageData, pageSize),
+    keyboard,
+    deleteRevision,
   };
 }

@@ -39,7 +39,7 @@ Languages: English (`en`), العربية (`ar`), Deutsch (`de`), Español (`es`
 
 - **OpenCode V2 support** — works with the new OpenCode V2 as well as the classic V1; for setup details, see [Old and New OpenCode Versions](#old-and-new-opencode-versions)
 - **Remote coding** — send prompts to OpenCode from anywhere, receive complete results with code sent as files
-- **Session management** — create new sessions or continue existing ones, search sessions by title or ID in `/sessions`, and find projects by name in `/projects`
+- **Session management** — create new sessions or continue existing ones, search sessions by title or ID in `/sessions`, delete sessions with explicit confirmation from `/sessions` and `/recent`, and find projects by name in `/projects`
 - **Track live session** — follow a live OpenCode CLI session; see [Track Existing Session](#track-existing-session)
 - **Background session notifications** — get short notifications for replies, questions, permission requests, and successful detached manual compaction across projects and worktrees on the connected OpenCode server. They arrive even when no project is selected. Turn them off in `/settings` (default on). The button opens the session in its own project or worktree
 - **Live status** — pinned message with current project/worktree, model, context usage, and changed files list, updated in real time
@@ -159,8 +159,8 @@ opencode-telegram config
 | `/new`            | Create a new session                                    |
 | `/abort`          | Abort the current task                                  |
 | `/detach`         | Detach from the current session without stopping it     |
-| `/sessions`       | Browse, search by title or ID, and switch sessions        |
-| `/recent`         | Browse recent sessions across projects and worktrees, see their status — including a 🔔 for a reply not shown in the chat yet — and attach directly |
+| `/sessions`       | Browse, search by title or ID, switch, or delete sessions with confirmation |
+| `/recent`         | Browse recent sessions across projects and worktrees, see their status — including a 🔔 for a reply not shown in the chat yet — and attach or delete with confirmation |
 | `/messages`       | Browse user messages, revert or fork from a previous state     |
 | `/projects`       | Browse, search by name, and switch OpenCode projects      |
 | `/worktree`       | Switch between existing git worktrees                   |

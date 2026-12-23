@@ -4,6 +4,11 @@ import { resolveProjectName } from "./project-name.js";
 import type { RecentSession, RecentStatus } from "../../app/services/recent-sessions-service.js";
 import { t } from "../../i18n/index.js";
 import { formatSessionTitle } from "../../app/formatters/session-title-formatter.js";
+// autopilot hook: add the fork's session delete action to recent menus (M4).
+import {
+  appendSessionDeleteButton,
+  registerSessionDeleteMenu,
+} from "../../autopilot/session-delete-menu.js";
 
 export const RECENT_CALLBACK_PREFIX = "recent:";
 const GLYPHS: Record<RecentStatus, string> = {
@@ -62,9 +67,22 @@ function projectNames(rows: RecentSession[]): string[] {
   return rows.map(({ session }) => names.get(session.directory) ?? getProjectFolderName(session.directory));
 }
 
-export function buildRecentMenu(rows: RecentSession[]): { text: string; keyboard: InlineKeyboard } {
+export function buildRecentMenu(rows: RecentSession[]): {
+  text: string;
+  keyboard: InlineKeyboard;
+  deleteRevision: string;
+} {
   const keyboard = new InlineKeyboard();
   const names = projectLabels(projectNames(rows));
+  // autopilot hook: register the rendered recent rows for session deletion (M4).
+  const deleteMenu = registerSessionDeleteMenu({
+    kind: "recent",
+    rows: rows.map(({ session }) => ({
+      sessionId: session.id,
+      directory: session.directory,
+      title: session.title,
+    })),
+  });
   rows.forEach(({ session, status }, index) => {
     const project = names[index] ?? "";
     const prefix = `${GLYPHS[status]} [${project}] `;
@@ -74,10 +92,14 @@ export function buildRecentMenu(rows: RecentSession[]): { text: string; keyboard
     const trimmed = title.length > available
       ? `${title.slice(0, Math.max(0, available - 1)).join("")}…`
       : displayTitle;
-    keyboard.text(`${prefix}${trimmed}`, `${RECENT_CALLBACK_PREFIX}${index}`).row();
+    keyboard.text(`${prefix}${trimmed}`, `${RECENT_CALLBACK_PREFIX}${index}`);
+    // autopilot hook: offer explicit session deletion beside each row (M4).
+    appendSessionDeleteButton(keyboard, deleteMenu.revision, index);
+    keyboard.row();
   });
   return {
     text: [t("recent.heading"), "", `⏳ ${t("recent.running")} · ○ ${t("recent.idle")} · 🔔 ${t("recent.status.unread")} · ❓ ${t("recent.question")} · 🔐 ${t("recent.permission")}`].join("\n"),
     keyboard,
+    deleteRevision: deleteMenu.revision,
   };
 }

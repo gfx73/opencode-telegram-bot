@@ -473,7 +473,10 @@ describe("bot/commands/sessions", () => {
 
     expect(mocked.sessionListMock).toHaveBeenLastCalledWith({ directory: "/repo", limit: 22, roots: true });
     expect(getKeyboardButtons(ctx).flat().map((button) => button.callback_data)).toEqual([
-      "session:search", "session:session-12", "inline:cancel:session",
+      "session:search",
+      "session:session-12",
+      expect.stringMatching(/^autopilot:sdel:ask:[0-9a-f]{12}:0$/),
+      "inline:cancel:session",
     ]);
   });
 
@@ -509,7 +512,10 @@ describe("bot/commands/sessions", () => {
     const command = createCommandContext();
     await sessionsCommand(command as never, deps);
     expect(getKeyboardButtons(command).flat().map((button) => button.callback_data)).toEqual([
-      "session:search", "session:session-1", "inline:cancel:session",
+      "session:search",
+      "session:session-1",
+      expect.stringMatching(/^autopilot:sdel:ask:[0-9a-f]{12}:0$/),
+      "inline:cancel:session",
     ]);
     if (search) {
       await handleSessionSearchCallback(createCallbackContext("session:search", 456), deps);
