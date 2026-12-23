@@ -19,3 +19,5 @@ export * from "./job-renderer.js";
 export * from "./job-monitor-service.js";
 export * from "./merge-service.js";
 export * from "./merge-flow.js";
+export * from "./session-delete-service.js";
+export * from "./session-delete-menu.js";

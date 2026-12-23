@@ -8,6 +8,7 @@ const mocked = vi.hoisted(() => ({
   handleAgentSelect: vi.fn(),
   handleAutopilotCallback: vi.fn(),
   handleMergeCallback: vi.fn(),
+  handleSessionDeleteCallback: vi.fn(),
   handleCommandsCallback: vi.fn(),
   handleCompactConfirm: vi.fn(),
   handleCompactDetails: vi.fn(),
@@ -52,6 +53,9 @@ vi.mock("../../../src/bot/callbacks/autopilot-jobs-callback-handler.js", () => (
 }));
 vi.mock("../../../src/bot/callbacks/merge-callback-handler.js", () => ({
   handleMergeCallback: mocked.handleMergeCallback,
+}));
+vi.mock("../../../src/autopilot/session-delete-callback-handler.js", () => ({
+  handleSessionDeleteCallback: mocked.handleSessionDeleteCallback,
 }));
 vi.mock("../../../src/bot/callbacks/command-catalog-callback-handler.js", () => ({
   handleCommandsCallback: mocked.handleCommandsCallback,
@@ -126,6 +130,7 @@ const tableHandlers = [
   mocked.handleAgentSelect,
   mocked.handleAutopilotCallback,
   mocked.handleMergeCallback,
+  mocked.handleSessionDeleteCallback,
   mocked.handleCommandsCallback,
   mocked.handleCompactConfirm,
   mocked.handleCompactDetails,
@@ -209,6 +214,20 @@ describe("bot/callbacks/callback-router", () => {
     await callback(ctx);
 
     expect(mocked.handleMergeCallback).toHaveBeenCalledTimes(1);
+    expect(mocked.handleSessionDeleteCallback).not.toHaveBeenCalled();
+    expect(mocked.handleAutopilotCallback).not.toHaveBeenCalled();
+    expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
+  });
+
+  it("routes session delete callbacks to the delete handler before the jobs handler", async () => {
+    mocked.handleSessionDeleteCallback.mockResolvedValue(true);
+    const callback = registerAndGetCallback();
+    const ctx = createCallbackContext("autopilot:sdel:ask:0123456789ab:0");
+
+    await callback(ctx);
+
+    expect(mocked.handleMergeCallback).toHaveBeenCalledTimes(1);
+    expect(mocked.handleSessionDeleteCallback).toHaveBeenCalledTimes(1);
     expect(mocked.handleAutopilotCallback).not.toHaveBeenCalled();
     expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
   });

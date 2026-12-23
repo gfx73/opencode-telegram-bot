@@ -8,7 +8,8 @@ baseline and adds Autopilot job journal integration:
 - the Python Autopilot local runner owns git/worktree/PR/queue work and writes
   a durable job journal (`.autopilot/jobs/<id>.json` + `<id>.events.jsonl`);
 - the fork discovers those journals, renders job progress in Telegram, and adds
-  `/jobs`, `/job`, `/ship`, and the owner-confirmed `/merge` command (M1–M3b).
+  `/jobs`, `/job`, `/ship`, the owner-confirmed `/merge` command, and
+  owner-confirmed session deletion from `/sessions` and `/recent` (M1–M4).
 
 The upstream `LICENSE` is unchanged (MIT, Copyright (c) 2026 Ruslan Grinev).
 See [`NOTICE`](../NOTICE) for provenance and license attribution.
@@ -167,6 +168,47 @@ wrapper's `PYTHONPATH` rules when no executable wrapper exists).
   Telegram's 64-byte `callback_data` limit (`autopilot:merge:confirm:<uuid>` is
   60 bytes).
 
+## M4 session deletion UI
+
+`/sessions` (including search results) and `/recent` add an explicit `🗑 Delete`
+action beside each session row. This is manual deletion only: there is no new
+slash command and no automatic retention or cleanup.
+
+- **Confirmation:** tapping Delete sends a separate inline confirmation message
+  naming the session and warning that the session and all of its history will
+  be permanently deleted. Nothing is deleted without explicit confirmation.
+  Cancel removes the confirmation and leaves the session, selection, and
+  original menu untouched.
+- **Callback data:** menu buttons carry a fresh 12-hex menu revision and a row
+  index (`autopilot:sdel:ask:<revision>:<row>`), and confirmation buttons carry
+  a single-use UUID (`autopilot:sdel:ok:<uuid>` / `autopilot:sdel:no:<uuid>`);
+  every payload fits within Telegram's 64-byte `callback_data` limit. Session
+  ids are never placed in callback data.
+- **Stale/state checks:** actions only run while the rendered menu revision is
+  still the active `session`/`recent` inline menu or `session-search` results
+  state for the same message; old revisions, closed menus, foreign chats/users,
+  expired, replayed, or unknown tokens are rejected with localized feedback.
+  Missing/already-deleted sessions show a benign localized notice and refresh
+  the menu.
+- **Guards:** deletion is refused while a foreground turn is running (the
+  existing busy-blocked reply pointing to `/abort`) and while an active
+  (non-terminal) Autopilot job references that `session_id` in the job store;
+  the localized confirmation text states the permanent deletion risk.
+- **Current session:** deleting the attached idle session performs the `/detach`
+  cleanup (detach, clear prompt response mode, mark idle, clear run, reset
+  interactions, clear session, reset keyboard context) before deleting. Deleting
+  another session never changes the current selection.
+- **Client and refresh:** deletes go through the shared `opencodeClient` so V1
+  `session.delete` and the V2 adapter's `session.remove` both work. After success
+  the menu reloads and removes the row, steps to the previous page when the
+  current page becomes empty (removing the keyboard at page 0), and shows a
+  brief localized success with the session title.
+- **Fork modules/tests:** `src/autopilot/session-delete-service.ts`,
+  `src/autopilot/session-delete-menu.ts`,
+  `src/autopilot/session-delete-callback-handler.ts`, plus
+  `tests/autopilot/session-delete.test.ts` and
+  `tests/autopilot/session-delete-i18n.test.ts`.
+
 ## M1 hook points
 
 | File | Hook |
@@ -177,10 +219,15 @@ wrapper's `PYTHONPATH` rules when no executable wrapper exists).
 | `src/bot/index.ts` | Register Autopilot commands and callback routes. |
 | `src/bot/commands/definitions.ts` | Add fork commands (`jobs`, `job`, `merge`, `ship`) to the central command list. |
 | `src/bot/routers/command-router.ts` | Register Autopilot command handlers. |
-| `src/bot/callbacks/callback-router.ts` | Add Autopilot callback prefixes (for example `autopilot:merge`). |
+| `src/bot/callbacks/callback-router.ts` | Add Autopilot callback prefixes (`autopilot:merge`, `autopilot:sdel`, jobs). |
 | `src/app/managers/background-session-manager.ts` | Ignore job root/child sessions to suppress duplicate upstream background notices. |
 | `src/app/stores/settings-store.ts` | Add Autopilot setting getters/setters (for example `showAutopilotJobs`). |
 | `src/bot/menus/settings-menu.ts` | Add the Autopilot job updates toggle to `/settings`. |
+| `src/bot/menus/session-selection-menu.ts` | Register rendered `/sessions` and search delete rows and append delete buttons. |
+| `src/bot/menus/recent-selection-menu.ts` | Register rendered `/recent` delete rows and append delete buttons. |
+| `src/bot/commands/sessions-command.ts` | Bind the rendered session delete revision to inline menu metadata. |
+| `src/bot/callbacks/session-callback-handler.ts` | Bind delete revisions for paginated `/sessions` and search result menus. |
+| `src/bot/commands/recent-command.ts` | Bind the rendered recent delete revision to inline menu metadata. |
 
 The M0 scaffold itself lives in `src/autopilot/index.ts` and
 `src/autopilot/README.md`; its smoke test is

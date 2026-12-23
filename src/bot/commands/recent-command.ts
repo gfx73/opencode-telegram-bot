@@ -20,10 +20,15 @@ export async function recentCommand(ctx: CommandContext<Context>, deps: Pick<App
       await ctx.reply(t("recent.empty"));
       return;
     }
-    const { text, keyboard } = buildRecentMenu(rows);
+    const { text, keyboard, deleteRevision } = buildRecentMenu(rows);
     await replyWithInlineMenu(ctx, {
       menuKind: "recent", text, keyboard,
-      metadata: { sessionIds: rows.map(({ session }) => session.id), directories: rows.map(({ session }) => session.directory) },
+      metadata: {
+        sessionIds: rows.map(({ session }) => session.id),
+        directories: rows.map(({ session }) => session.directory),
+        // autopilot hook: bind rendered delete rows to the active menu state (M4).
+        sessionDeleteRevision: deleteRevision,
+      },
     }, deps);
   } catch (error) {
     logger.error("[Recent] Failed to load sessions:", error);

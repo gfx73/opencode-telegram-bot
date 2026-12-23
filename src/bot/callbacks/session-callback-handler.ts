@@ -125,6 +125,8 @@ async function loadSessionSearchView(query: string, page: number, isCurrent: () 
       ids: sessions.map((session) => session.id),
       sessionDirectories: bindSessionDirectories(sessions),
       rowRevision: view.rowRevision,
+      // autopilot hook: bind rendered delete rows to the active search state (M4).
+      sessionDeleteRevision: view.deleteRevision,
     },
   };
 }
@@ -634,7 +636,7 @@ export async function handleSessionSelect(
           return true;
         }
 
-        const { text, keyboard } = buildSessionSelectionMenuView(pageData, pageSize);
+        const { text, keyboard, deleteRevision } = buildSessionSelectionMenuView(pageData, pageSize);
         appendInlineMenuCancelButton(keyboard, "session");
         await ctx.answerCallbackQuery();
         await ctx.editMessageText(text, {
@@ -645,7 +647,12 @@ export async function handleSessionSelect(
           active?.kind === "inline" && active.metadata.messageId === callbackQuery.message?.message_id
         ) {
           deps.interactionManager.transition({
-            metadata: { ...active.metadata, sessionDirectories: bindSessionDirectories(pageData.sessions) },
+            metadata: {
+              ...active.metadata,
+              sessionDirectories: bindSessionDirectories(pageData.sessions),
+              // autopilot hook: bind rendered delete rows to the active menu state (M4).
+              sessionDeleteRevision: deleteRevision,
+            },
           });
         }
       } catch (error) {

@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
     session: {
       list: vi.fn(),
       get: vi.fn(),
+      remove: vi.fn(),
       switchAgent: vi.fn(),
       switchModel: vi.fn(),
       prompt: vi.fn(),
@@ -209,6 +210,16 @@ describe("opencode/v2/client", () => {
     const result = await createClient().global.health();
 
     expect(result).toEqual({ data: { healthy: true, version: "2.0.16" }, error: undefined });
+  });
+
+  it("deletes a session through the V2 session.remove adapter", async () => {
+    fake.client.session.remove.mockResolvedValue(undefined);
+    const client = createClient();
+
+    const result = await client.session.delete({ sessionID: "ses-1", directory: "D:/repo" });
+
+    expect(result).toEqual({ data: true, error: undefined });
+    expect(fake.client.session.remove).toHaveBeenCalledExactlyOnceWith({ sessionID: "ses-1" });
   });
 
   it("returns a missing session as the V1 not-found error", async () => {
