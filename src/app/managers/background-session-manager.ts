@@ -1,5 +1,6 @@
 import type { Event, Message, Session } from "@opencode-ai/sdk/v2";
 import { isScheduledTaskSessionIgnored } from "../services/scheduled-task-session-ignore-service.js";
+import { isAutopilotJobSession } from "../../autopilot/job-session-registry.js";
 import { getCurrentSession } from "../stores/settings-store.js";
 import { logger } from "../../utils/logger.js";
 import { getOpencodeServerTargetRevision } from "../../opencode/server-target.js";
@@ -216,7 +217,8 @@ class BackgroundSessionTracker {
     // autopilot hook: also ignore active job root/child sessions here (M1).
     return (
       this.childSessionIds.has(sessionId) ||
-      isScheduledTaskSessionIgnored(sessionId)
+      isScheduledTaskSessionIgnored(sessionId) ||
+      isAutopilotJobSession(sessionId)
     );
   }
 

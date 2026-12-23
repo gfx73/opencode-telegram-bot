@@ -1,4 +1,5 @@
 import { getDeleteCompactProgressOnFinish } from "../../../app/stores/settings-store.js";
+import { isAutopilotJobSession } from "../../../autopilot/job-session-registry.js";
 import type { AppContainer } from "../../../app/bootstrap/app-container.js";
 import { logger } from "../../../utils/logger.js";
 import type { PermissionRequest } from "../../../app/types/permission.js";
@@ -47,6 +48,10 @@ async function presentQuestion(
   generation: number | null,
 ): Promise<void> {
   const { questionManager } = deps;
+  if (isAutopilotJobSession(sessionId) || isAutopilotJobSession(getFollowedSessionId(deps, sessionId))) {
+    logger.debug(`[Bot] Ignoring question for Autopilot job session: session=${sessionId}`);
+    return;
+  }
   if (!deps.policy.getDestination(sessionId)) {
     logger.error("Bot or chat ID not available for showing questions");
     return;
@@ -170,6 +175,10 @@ async function presentPermission(
 ): Promise<void> {
   const { runtime, policy, interactionManager, permissionManager } = deps;
   const sessionId = request.sessionID;
+  if (isAutopilotJobSession(sessionId) || isAutopilotJobSession(getFollowedSessionId(deps, sessionId))) {
+    logger.debug(`[Bot] Ignoring permission request for Autopilot job session: session=${sessionId}`);
+    return;
+  }
   const destination = policy.getDestination(sessionId);
   if (!destination) {
     logger.error("Bot or chat ID not available for showing permission request");

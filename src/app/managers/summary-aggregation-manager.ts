@@ -1,5 +1,6 @@
 import { Event, ToolState } from "@opencode-ai/sdk/v2";
 import type { Bot } from "grammy";
+import { isAutopilotJobSession } from "../../autopilot/job-session-registry.js";
 import type { CodeFileData } from "../formatters/summary-formatter.js";
 import {
   formatPatchFileLine,
@@ -3148,6 +3149,9 @@ export class SummaryAggregator {
     },
   ): void {
     const { id, sessionID, questions } = event.properties;
+    if (isAutopilotJobSession(sessionID)) {
+      return;
+    }
     const isTrackedChild = this.isTrackedChildSession(sessionID);
 
     if (sessionID !== this.currentSessionId && !isTrackedChild) {
@@ -3250,6 +3254,9 @@ export class SummaryAggregator {
     },
   ): void {
     const request = event.properties;
+    if (isAutopilotJobSession(request.sessionID)) {
+      return;
+    }
 
     const isCurrent = request.sessionID === this.currentSessionId;
     const isTrackedChild = this.isTrackedChildSession(request.sessionID);

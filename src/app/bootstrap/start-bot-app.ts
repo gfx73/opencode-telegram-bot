@@ -22,6 +22,7 @@ import { flushLogger, getLogFilePath, initializeLogger, logger } from "../../uti
 import { safeBackgroundTask } from "../../utils/safe-background-task.js";
 import { getTelegramRetryAfterMs } from "../../utils/telegram-rate-limit-retry.js";
 import { createAppContainer } from "./app-container.js";
+import type { JobRendererApi } from "../../autopilot/job-renderer.js";
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
 const SETTINGS_FLUSH_TIMEOUT_MS = 1000;
@@ -219,6 +220,18 @@ export async function startBotApp(): Promise<void> {
     builtInCommands: BUILT_IN_COMMAND_NAMES,
   });
   const bot = createBot(container, localCommandRegistry);
+  // autopilot hook: start the Autopilot job monitor alongside the bot (M1).
+  const autopilotJobMonitor = container.autopilotJobMonitor;
+  if (autopilotJobMonitor) {
+    safeBackgroundTask({
+      taskName: "app.autopilotJobMonitorStart",
+      task: () =>
+        autopilotJobMonitor.start(
+          bot.api as unknown as JobRendererApi,
+          config.telegram.allowedUserId,
+        ),
+    });
+  }
   await scheduledTaskRuntime.initialize(
     bot,
     createScheduledTaskDeliverySender(bot.api, config.telegram.allowedUserId),
@@ -327,6 +340,9 @@ export async function startBotApp(): Promise<void> {
       shutdownTimeout = null;
     }
     container.cleanupProcess("app_shutdown_complete");
+    await autopilotJobMonitor?.stop().catch((error) => {
+      logger.warn("[App] Failed to stop Autopilot job monitor", error);
+    });
     opencodeAutoRestartService.stop();
     scheduledTaskRuntime.shutdown();
     await healthServer.stop();
