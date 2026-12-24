@@ -12,7 +12,6 @@ import {
   SESSION_CALLBACK_PREFIX,
   buildSessionBrowserKeyboard,
   buildSessionBrowserMenuView,
-  formatSessionBrowserLegend,
 } from "./session-browser-menu.js";
 export { SESSION_CALLBACK_PREFIX };
 
@@ -154,8 +153,7 @@ export function buildSessionSearchView(
       : page === 0
         ? t("sessions.search.results", { query })
         : t("sessions.search.results_page", { query, page: page + 1 });
-  const text = sessions.length === 0 ? heading : `${heading}\n\n${formatSessionBrowserLegend()}`;
-  return { text, keyboard, rowRevision, deleteRevision };
+  return { text: heading, keyboard, rowRevision, deleteRevision };
 }
 
 export function buildSessionSelectionMenuView(

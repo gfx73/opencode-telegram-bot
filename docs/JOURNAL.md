@@ -1,5 +1,16 @@
 # Journal
 
+## 2026-12-24 — Clean title-first session browser rows
+
+- Reworked `/sessions`, `/recent`, and search result rows to match the clean
+  delete-picker look: the title comes first after the status glyph and task
+  marker, while the current marker, localized read-only badge, tags, and date
+  move to compact `, `-separated trailing metadata. Titles now take budget
+  priority; metadata is appended only when it fits within Telegram's 64-char
+  label limit instead of squeezing the title.
+- Removed the status and task legend lines from the browser/search menu text;
+  the message carries only its heading. Updated tests and docs.
+
 ## 2026-12-24 — Allow session switching and busy-session prompts while work runs
 
 - Scoped busy checks to the current/attached session (`isForegroundBusy`,

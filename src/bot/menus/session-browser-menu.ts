@@ -104,8 +104,20 @@ function taskPrefix(row: SessionBrowserRow): string {
   return row.depth > 0 ? `↳ ${task} ` : `[${task}] `;
 }
 
-function readOnlyPrefix(row: SessionBrowserRow): string {
-  return row.readOnly ? `${t("sessions.read_only_badge")} ` : "";
+function formatRowLabel(prefix: string, title: string, metadata: string[]): string {
+  const prefixLength = [...prefix].length;
+  const fittedTitle = limitChars(
+    formatSessionTitle(title),
+    Math.max(1, MAX_BUTTON_LABEL_LENGTH - prefixLength),
+  );
+  let label = `${prefix}${fittedTitle}`;
+  for (const part of metadata) {
+    if (!part) continue;
+    const candidate = `${label}, ${part}`;
+    if ([...candidate].length > MAX_BUTTON_LABEL_LENGTH) break;
+    label = candidate;
+  }
+  return label;
 }
 
 function formatProjectRowLabel(
@@ -115,57 +127,32 @@ function formatProjectRowLabel(
   currentSessionId: string | undefined,
 ): string {
   const date = new Date(row.session.time?.created ?? 0).toLocaleDateString(locale);
-  const marker = row.session.id === currentSessionId ? `${t("sessions.current_marker")} ` : "";
   const glyph = SESSION_BROWSER_STATUS_GLYPHS[row.status];
-  const prefix = `${absoluteIndex}. ${glyph} ${marker}${taskPrefix(row)}${readOnlyPrefix(row)}`;
-  const title = formatSessionTitle(row.session.title);
-  const tags = tagsText(row);
-  const suffix = `${tags ? ` ${tags}` : ""} (${date})`;
-  const budget = MAX_BUTTON_LABEL_LENGTH - [...prefix].length - [...suffix].length;
-  if ([...title].length <= budget) {
-    return `${prefix}${title}${suffix}`;
-  }
-  if (budget >= 8) {
-    return `${prefix}${limitChars(title, budget)}${suffix}`;
-  }
-  return limitChars(`${prefix}${title}${suffix}`, MAX_BUTTON_LABEL_LENGTH);
+  const prefix = `${absoluteIndex}. ${glyph} ${taskPrefix(row)}`;
+  const metadata = [
+    ...(row.session.id === currentSessionId ? [t("sessions.current_marker")] : []),
+    ...(row.readOnly ? [t("sessions.read_only_badge")] : []),
+    ...(row.tags.length > 0 ? [tagsText(row)] : []),
+    date,
+  ];
+  return formatRowLabel(prefix, row.session.title, metadata);
 }
 
 function formatRecentRowLabel(row: SessionBrowserRow, projectName: string): string {
   const glyph = SESSION_BROWSER_STATUS_GLYPHS[row.status];
-  const prefix = `${glyph} [${projectName}] ${taskPrefix(row)}${readOnlyPrefix(row)}`;
-  const title = formatSessionTitle(row.session.title);
-  const tagsValue = tagsText(row);
-  const tags = tagsValue ? ` ${tagsValue}` : "";
-  const prefixLength = [...prefix].length;
-  if (prefixLength >= MAX_BUTTON_LABEL_LENGTH) {
-    return limitChars(`${prefix}${title}${tags}`, MAX_BUTTON_LABEL_LENGTH);
-  }
-  const tagsBudget = Math.min(
-    [...tags].length,
-    Math.max(0, MAX_BUTTON_LABEL_LENGTH - prefixLength - 8),
-  );
-  const fittedTags = [...tags].length > tagsBudget ? limitChars(tags, tagsBudget) : tags;
-  const titleBudget = Math.max(0, MAX_BUTTON_LABEL_LENGTH - prefixLength - [...fittedTags].length);
-  return `${prefix}${limitChars(title, titleBudget)}${fittedTags}`;
-}
-
-function statusLegend(): string {
-  return `⏳ ${t("recent.running")} · ○ ${t("recent.idle")} · 🔔 ${t("recent.status.unread")} · ❓ ${t("recent.question")} · 🔐 ${t("recent.permission")}`;
-}
-
-export function formatSessionBrowserLegend(): string {
-  return t("sessions.browser.legend", { task: t("sessions.browser.task") });
+  const prefix = `${glyph} [${projectName}] ${taskPrefix(row)}`;
+  const metadata = [
+    ...(row.readOnly ? [t("sessions.read_only_badge")] : []),
+    ...(row.tags.length > 0 ? [tagsText(row)] : []),
+  ];
+  return formatRowLabel(prefix, row.session.title, metadata);
 }
 
 function formatBrowserMenuText(scope: SessionBrowserScope, page: number): string {
-  const heading =
-    scope === "all"
-      ? t("recent.heading")
-      : page === 0
-        ? t("sessions.select")
-        : t("sessions.select_page", { page: page + 1 });
-  return [heading, "", statusLegend(), formatSessionBrowserLegend()].join("\n");
+  if (scope === "all") {
+    return t("recent.heading");
+  }
+  return page === 0 ? t("sessions.select") : t("sessions.select_page", { page: page + 1 });
 }
 
 export interface SessionBrowserKeyboardInput {
