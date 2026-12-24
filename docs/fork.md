@@ -190,7 +190,7 @@ or cleanup.
   menus, foreign chats/users/pickers, expired, replayed, or unknown tokens are
   rejected with localized feedback. Missing/already-deleted sessions show a
   benign localized notice and refresh the menu.
-- **Guards:** deletion is refused while a foreground turn is running (the
+- **Guards:** deletion is refused while the session being deleted is busy (the
   existing busy-blocked reply pointing to `/abort`); the localized confirmation
   text states the permanent deletion risk.
 - **Current session:** deleting the attached idle session performs the `/detach`
@@ -242,6 +242,51 @@ now share one browser service and renderer:
   computation so both scopes show the same running/question/permission/unread
   indicators with per-folder failure fallback.
 
+## Switching sessions while work runs
+
+Busy checks are scoped to the relevant session rather than any session in
+foreground state: `isForegroundBusy` checks the currently selected/attached
+session (its attachment or foreground busy entry), `isSessionBusy(deps,
+sessionId)` checks a named session, and busy state from another running session
+never blocks prompts, commands, or callbacks in the idle current session. The
+interaction guard, prompt queue dispatch, prompt processing, and
+session/project callbacks and handlers all use these scoped checks.
+
+- `/sessions`, `/recent` (including search, paging, result/select callbacks),
+  `/new`, `/projects` and project callbacks (selection, search, paging), plus
+  background-notification open, are not refused with `bot.session_busy` for a
+  busy current or background session. While the busy branch is active, the
+  guard allows those switching commands outside an active interaction and
+  allows session/project navigation callbacks in inline menus and the
+  session-search/project-search custom states; permission/question interactions
+  keep their existing gating.
+- Leaving a busy attached session for another session, `/new`, or another
+  project uses `src/app/services/session-leave-service.ts` and behaves like
+  `/detach` for the old session: its OpenCode run is never aborted,
+  `handOverPromptQueue` hands waiting prompt-queue/inbox entries over to it,
+  `detachAttachedSession` clears its attachment/goal/manual-compaction/stream
+  throttle and resets the aggregator, `clearPromptResponseMode`,
+  `foregroundSessionState.markIdle`, `assistantRunState.clearRun`,
+  `resetInteractions`, and `clearSession` clear the old foreground/run state.
+  The event stream and background-session tracker stay active, so background
+  notices keep arriving for the old session. Switching to a busy target reads
+  its status in `attachToSession`, marks both the attached and foreground state
+  busy, and follows its streaming via the summary aggregator.
+- `/new` while attached to a busy or noninteractive (`sessionUi.interactive ===
+  false`) task session creates and attaches a fresh interactive session in the
+  current project; it leaves the old session running with the same hand-over
+  and resolves the normal stored interactive/project agent and model defaults,
+  never the task session's agent/model.
+- Prompts in a busy attached session continue through the existing OpenCode V2
+  inbox path (`Steer` by default, `Queue` in queue mode) for text, voice, photo,
+  rich-photo, document, and media-group inputs; with the prompt queue mode set
+  to `Off`, the existing explicit busy refusal remains. When the attached
+  session is idle but another session is busy in the background, prompts run
+  normally in the attached session and are not queued into the other session's
+  inbox. The prompt handler's own busy check routes through the same inbox
+  admission helper (`tryEnqueuePromptForDeps`) when the session becomes busy
+  after preparation; `/abort` still targets the current attached session.
+
 ## Read-only sessions (missing folders)
 
 Sessions whose folder the OpenCode server confirms is gone stay visible in
@@ -292,4 +337,5 @@ and variant it last ran with. Noninteractive task sessions
 `src/app/services/session-metadata-cache.ts`) and read-only missing-folder
 sessions never write their agent or model into the chat's stored settings, so a
 task worker agent cannot leak into interactive chats; returning to an ordinary
-chat resolves the interactive/project defaults again.
+chat resolves the interactive/project defaults again, and `/new` from such a
+session creates a fresh interactive session with those defaults.

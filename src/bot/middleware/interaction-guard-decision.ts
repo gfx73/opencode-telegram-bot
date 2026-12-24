@@ -17,13 +17,15 @@ import {
 import type { LocalCommandRegistry } from "../../app/services/local-command-registry.js";
 import { isKnownCommand } from "../routers/command-utils.js";
 import { getCurrentSession } from "../../app/services/session-service.js";
+import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { getIncomingPrompt } from "../handlers/rich-message-handler.js";
 import { isSearchCancel } from "../callbacks/search-interaction.js";
 
 export type InteractionGuardDecisionDeps = Pick<
   AppContainer,
   "attachManager" | "foregroundSessionState" | "interactionManager"
-> & Partial<Pick<AppContainer, "manualCompaction">>;
+> &
+  Partial<Pick<AppContainer, "manualCompaction">>;
 
 const BUSY_ALLOWED_COMMANDS = ["/abort", "/detach", "/status", "/help", "/opencode_stop"] as const;
 const BUSY_ALLOWED_COMMAND_SET = new Set<string>(BUSY_ALLOWED_COMMANDS);
@@ -33,21 +35,85 @@ function commandForAllowance(command: string): string {
   return command === "/usage" && isKnownCommand("usage") ? "/status" : command;
 }
 
-function isBusyAllowedCommand(command: string | undefined, localCommandRegistry?: LocalCommandRegistry): boolean {
-  return Boolean(command && (BUSY_ALLOWED_COMMAND_SET.has(commandForAllowance(command)) || localCommandRegistry?.allowsWhenBusy(command)));
+function isBusyAllowedCommand(
+  command: string | undefined,
+  localCommandRegistry?: LocalCommandRegistry,
+): boolean {
+  return Boolean(
+    command &&
+    (BUSY_ALLOWED_COMMAND_SET.has(commandForAllowance(command)) ||
+      localCommandRegistry?.allowsWhenBusy(command)),
+  );
+}
+
+// Session and project switching stay available while the current session runs.
+const BUSY_ALLOWED_NAVIGATION_COMMANDS = new Set<string>([
+  "/sessions",
+  "/recent",
+  "/new",
+  "/projects",
+]);
+
+function isBusyAllowedNavigationCommand(command: string | undefined): boolean {
+  return Boolean(
+    command && BUSY_ALLOWED_NAVIGATION_COMMANDS.has(command) && isKnownCommand(command.slice(1)),
+  );
 }
 
 // Allowed while a task runs, but not over an interaction: the server would cancel it under the user.
-const BUSY_ALLOWED_OUTSIDE_INTERACTION_COMMANDS = new Set<string>([
-  "/reload",
-  "/goal",
-]);
+const BUSY_ALLOWED_OUTSIDE_INTERACTION_COMMANDS = new Set<string>(["/reload", "/goal"]);
 
 function isBusyAllowedOutsideInteraction(command: string | undefined): boolean {
   return Boolean(
     command &&
     BUSY_ALLOWED_OUTSIDE_INTERACTION_COMMANDS.has(command) &&
     isKnownCommand(command.slice(1)),
+  );
+}
+
+function isBusyAllowedSearchInput(
+  state: InteractionState | null,
+  inputType: IncomingInputType,
+): boolean {
+  if (!state || state.kind !== "custom" || inputType !== "text") {
+    return false;
+  }
+  if (state.expectedInput !== "text" && state.expectedInput !== "mixed") {
+    return false;
+  }
+  return state.metadata.flow === "session-search" || state.metadata.flow === "project-search";
+}
+
+// Session and project navigation stays available while the current session runs.
+function isBusyAllowedNavigationCallback(ctx: Context, state: InteractionState | null): boolean {
+  const data = ctx.callbackQuery?.data;
+  if (!data) {
+    return false;
+  }
+  if (data.startsWith("background-session:")) {
+    return true;
+  }
+  if (
+    data === "inline:cancel:session" ||
+    data === "inline:cancel:recent" ||
+    data === "inline:cancel:project"
+  ) {
+    return true;
+  }
+  const isNavigation =
+    data.startsWith("session:") ||
+    data.startsWith("recent:") ||
+    data.startsWith("project:") ||
+    data.startsWith("projects:");
+  if (!isNavigation) {
+    return false;
+  }
+  if (!state || state.kind === "inline") {
+    return true;
+  }
+  return (
+    state.kind === "custom" &&
+    (state.metadata.flow === "session-search" || state.metadata.flow === "project-search")
   );
 }
 
@@ -63,9 +129,11 @@ function isQueuedPromptButtonPress(ctx: Context): boolean {
 }
 
 export function isDashboardOpen(ctx: Context): boolean {
-  return typeof ctx.message?.text === "string" &&
+  return (
+    typeof ctx.message?.text === "string" &&
     DASHBOARD_BUTTON_TEXT_PATTERN.test(ctx.message.text) &&
-    !getIncomingPrompt(ctx)?.photos.length;
+    !getIncomingPrompt(ctx)?.photos.length
+  );
 }
 
 function normalizeIncomingCommand(text: string): string | null {
@@ -113,10 +181,13 @@ export function resolveCompactionInput(
   deps: InteractionGuardDecisionDeps,
 ): "allow" | "block" | null {
   const data = ctx.callbackQuery?.data;
-  if (isDashboardOpen(ctx) || data === DASHBOARD_CLOSE_CALLBACK || isSearchCancel(data)) return null;
+  if (isDashboardOpen(ctx) || data === DASHBOARD_CLOSE_CALLBACK || isSearchCancel(data))
+    return null;
   if (!deps.manualCompaction?.isActive(getCurrentSession()?.id)) return null;
   const { inputType, command } = classifyIncomingInput(ctx);
-  return inputType === "command" && command && BUSY_ALLOWED_COMMAND_SET.has(commandForAllowance(command))
+  return inputType === "command" &&
+    command &&
+    BUSY_ALLOWED_COMMAND_SET.has(commandForAllowance(command))
     ? "allow"
     : "block";
 }
@@ -213,9 +284,10 @@ export function resolveInteractionGuardDecision(
       ? createBlockDecision(inputType, state, getExpectedInputBlockReason(state.expectedInput))
       : createAllowDecision(inputType, null);
   }
-  const isBusy = foregroundSessionState.isBusy() || attachManager.isBusy();
+  const isBusy = isForegroundBusy({ attachManager, foregroundSessionState });
 
-  const goalLabel = typeof ctx.message?.text === "string" && GOAL_BUTTON_TEXT_PATTERN.test(ctx.message.text);
+  const goalLabel =
+    typeof ctx.message?.text === "string" && GOAL_BUTTON_TEXT_PATTERN.test(ctx.message.text);
   if (goalLabel && state) {
     return createBlockDecision(inputType, state, "expected_callback", command, false);
   }
@@ -225,7 +297,10 @@ export function resolveInteractionGuardDecision(
     }
     return createBusyBlockDecision(inputType, null, "expected_text", command);
   }
-  if (state?.metadata.flow === "goal" && (ctx.callbackQuery?.data === "goal:cancel" || ctx.callbackQuery?.data === "goal:confirm")) {
+  if (
+    state?.metadata.flow === "goal" &&
+    (ctx.callbackQuery?.data === "goal:cancel" || ctx.callbackQuery?.data === "goal:confirm")
+  ) {
     return createAllowDecision(inputType, state, command, isBusy);
   }
 
@@ -242,11 +317,18 @@ export function resolveInteractionGuardDecision(
       if (isBusyAllowedCommand(command, localCommandRegistry)) {
         return createAllowDecision(inputType, state, command, true);
       }
+      if (isBusyAllowedNavigationCommand(command) && (!state || state.kind === "inline")) {
+        return createAllowDecision(inputType, state, command, true);
+      }
       if (!state && isBusyAllowedOutsideInteraction(command)) {
         return createAllowDecision(inputType, state, command, true);
       }
 
       return createBusyBlockDecision(inputType, state, "command_not_allowed", command);
+    }
+
+    if (isBusyAllowedSearchInput(state, inputType)) {
+      return createAllowDecision(inputType, state, command, true);
     }
 
     if (state && allowsBusyInteraction(state.kind)) {
@@ -271,6 +353,10 @@ export function resolveInteractionGuardDecision(
     }
 
     if (inputType === "text" && isQueuedPromptButtonPress(ctx)) {
+      return createAllowDecision(inputType, state, command, true);
+    }
+
+    if (isBusyAllowedNavigationCallback(ctx, state)) {
       return createAllowDecision(inputType, state, command, true);
     }
 

@@ -93,8 +93,8 @@ export function canQueueMediaPrompt(ctx: Context): boolean {
   const message = ctx.message;
   return Boolean(
     isPromptQueueEnabled() &&
-      message &&
-      (message.voice || message.audio || message.photo?.length || message.document),
+    message &&
+    (message.voice || message.audio || message.photo?.length || message.document),
   );
 }
 
@@ -103,7 +103,22 @@ export function canQueueMediaPrompt(ctx: Context): boolean {
  * Returns false when queueing does not apply, so the caller keeps its old behaviour.
  */
 export async function tryEnqueuePrompt(ctx: Context, input: QueuedPromptInput): Promise<boolean> {
-  if (!promptDeps || !isPromptQueueEnabled() || !ctx.chat || !isQueueablePrompt(input)) {
+  if (!promptDeps) {
+    return false;
+  }
+  return tryEnqueuePromptForDeps(ctx, input, promptDeps);
+}
+
+/**
+ * Same as tryEnqueuePrompt with explicit dependencies, for callers that found the
+ * session busy while processing a prompt with their own container.
+ */
+export async function tryEnqueuePromptForDeps(
+  ctx: Context,
+  input: QueuedPromptInput,
+  deps: ProcessPromptDeps | null,
+): Promise<boolean> {
+  if (!deps || !isPromptQueueEnabled() || !ctx.chat || !isQueueablePrompt(input)) {
     return false;
   }
 
@@ -113,7 +128,7 @@ export async function tryEnqueuePrompt(ctx: Context, input: QueuedPromptInput): 
   }
 
   if (usesOpencodeInbox()) {
-    await sendPromptToInbox(ctx, input, promptDeps);
+    await sendPromptToInbox(ctx, input, deps);
     return true;
   }
 
@@ -121,12 +136,16 @@ export async function tryEnqueuePrompt(ctx: Context, input: QueuedPromptInput): 
 
   if (promptQueue.isFull()) {
     logger.info(`[PromptQueue] Rejected prompt: queue is full (max=${MAX_QUEUED_PROMPTS})`);
-    await replyWithKeyboard(ctx, t("queue.full", { max: String(MAX_QUEUED_PROMPTS) }));
+    await replyWithKeyboard(ctx, t("queue.full", { max: String(MAX_QUEUED_PROMPTS) }), deps);
     return true;
   }
 
   if (!promptQueue.canAcceptMedia(input.mediaBytes ?? 0)) {
-    await replyWithKeyboard(ctx, t("queue.media_limit", { maxSizeMb: formatQueuedMediaLimit() }));
+    await replyWithKeyboard(
+      ctx,
+      t("queue.media_limit", { maxSizeMb: formatQueuedMediaLimit() }),
+      deps,
+    );
     return true;
   }
 
@@ -141,6 +160,7 @@ export async function tryEnqueuePrompt(ctx: Context, input: QueuedPromptInput): 
   await replyWithKeyboard(
     ctx,
     t("queue.added", { count: String(promptQueue.size()), max: String(MAX_QUEUED_PROMPTS) }),
+    deps,
   );
   return true;
 }
@@ -159,7 +179,7 @@ async function sendPromptToInbox(
   const reservationId = promptQueue.reserve();
   if (!reservationId) {
     logger.info(`[PromptQueue] Rejected inbox prompt: queue is full (max=${MAX_QUEUED_PROMPTS})`);
-    await replyWithKeyboard(ctx, t("queue.full", { max: String(MAX_QUEUED_PROMPTS) }));
+    await replyWithKeyboard(ctx, t("queue.full", { max: String(MAX_QUEUED_PROMPTS) }), deps);
     return;
   }
 
@@ -190,7 +210,7 @@ async function sendPromptToInbox(
         await startInboxPromptRun(session, deps, input.responseMode);
       }
     }
-    await replyInboxAdmission(ctx, delivery);
+    await replyInboxAdmission(ctx, delivery, deps);
     return;
   }
 
@@ -208,14 +228,19 @@ async function sendPromptToInbox(
   logger.info(
     `[PromptQueue] Prompt sent to the session inbox: delivery=${delivery}, size=${promptQueue.size()}/${MAX_QUEUED_PROMPTS}`,
   );
-  await replyInboxAdmission(ctx, delivery);
+  await replyInboxAdmission(ctx, delivery, deps);
 }
 
-async function replyInboxAdmission(ctx: Context, delivery: "steer" | "queue"): Promise<void> {
+async function replyInboxAdmission(
+  ctx: Context,
+  delivery: "steer" | "queue",
+  deps: ProcessPromptDeps,
+): Promise<void> {
   const params = { count: String(promptQueue.size()), max: String(MAX_QUEUED_PROMPTS) };
   await replyWithKeyboard(
     ctx,
     delivery === "steer" ? t("queue.steer_added", params) : t("queue.added", params),
+    deps,
   );
 }
 
@@ -357,8 +382,12 @@ export async function dispatchNextQueuedPrompt(): Promise<void> {
   }
 }
 
-async function replyWithKeyboard(ctx: Context, text: string): Promise<void> {
-  const keyboard = promptDeps?.keyboardManager.getKeyboard();
+async function replyWithKeyboard(
+  ctx: Context,
+  text: string,
+  deps: ProcessPromptDeps | null = promptDeps,
+): Promise<void> {
+  const keyboard = deps?.keyboardManager.getKeyboard();
   await ctx.reply(text, keyboard ? { reply_markup: keyboard } : {}).catch((err) => {
     logger.error("[PromptQueue] Failed to send queue reply:", err);
   });

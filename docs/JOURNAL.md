@@ -1,5 +1,30 @@
 # Journal
 
+## 2026-12-24 — Allow session switching and busy-session prompts while work runs
+
+- Scoped busy checks to the current/attached session (`isForegroundBusy`,
+  `isSessionBusy` in `run-control-service`): a background run no longer blocks
+  prompts, queue dispatch, callbacks, or switching in an idle attached session.
+  The interaction guard allows `/sessions`, `/recent`, `/new`, `/projects`
+  outside active interactions and session/project navigation callbacks in
+  inline menus and search states, while keeping permission/question gating.
+- Session switching commands, search/page/select callbacks, project callbacks,
+  and background-notification open no longer reply `bot.session_busy`. Switching
+  away from a busy session (session switch, `/new`, project switch) now leaves
+  its run going and behaves like `/detach` via `session-leave-service`: hand
+  over waiting queue/inbox entries, clear foreground/run/attached state, keep
+  background notifications, then attach the target. Attaching a busy session
+  restores busy state. `/new` from a busy or noninteractive task session creates
+  a fresh interactive session with interactive defaults.
+- Busy-session prompts route through the existing OpenCode V2 inbox path
+  (steer/queue, including the prompt-handler late-busy fallback) instead of
+  replying `bot.session_busy`; queue-off keeps the explicit refusal. Session
+  deletion busy checks target the session being deleted.
+- Updated `docs/fork.md`, `README.md`, `PRODUCT.md`, tests (busy switching,
+  queue hand-over, busy restore, idle-session prompting while another session
+  runs, V2 steer/queue admission), and verified full typecheck, lint, tests,
+  and build.
+
 ## 2026-12-24 — Fix session browser UX, missing-folder detection, and task settings leak
 
 - Reworked the shared `/sessions`/`/recent`/search browser: rows are single

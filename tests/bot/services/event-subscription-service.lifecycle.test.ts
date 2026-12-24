@@ -70,7 +70,9 @@ function createFakeBot(): { bot: Bot<Context>; api: FakeBotApi } {
     sendMessage: vi.fn().mockResolvedValue({ message_id: 100 }),
     sendRichMessage: vi
       .fn()
-      .mockRejectedValue(Object.assign(new Error("Bad Request: rich message unavailable"), { error_code: 400 })),
+      .mockRejectedValue(
+        Object.assign(new Error("Bad Request: rich message unavailable"), { error_code: 400 }),
+      ),
     sendMessageDraft: vi.fn().mockResolvedValue(undefined),
     editMessageText: vi.fn().mockResolvedValue(undefined),
     deleteMessage: vi.fn().mockResolvedValue(undefined),
@@ -94,7 +96,11 @@ function emitAssistantMessage(aggregator: Aggregator, messageId = "message-1"): 
   } as unknown as Event);
 }
 
-function emitAssistantTextPart(aggregator: Aggregator, text: string, messageId = "message-1"): void {
+function emitAssistantTextPart(
+  aggregator: Aggregator,
+  text: string,
+  messageId = "message-1",
+): void {
   aggregator.processEvent({
     type: "message.part.updated",
     properties: {
@@ -139,7 +145,9 @@ function emitSessionIdle(
     type: "session.idle",
     properties: {
       sessionID: "session-1",
-      ...(options.interrupted ? { interrupted: true, ...(options.reason ? { reason: options.reason } : {}) } : {}),
+      ...(options.interrupted
+        ? { interrupted: true, ...(options.reason ? { reason: options.reason } : {}) }
+        : {}),
     },
   } as unknown as Event);
 }
@@ -274,7 +282,9 @@ describe("bot/services/event-subscription-service lifecycle", () => {
     mocked.stopEventListening.mockReset();
     mocked.reconcileBusyState.mockReset();
     mocked.fetchSessionTitle.mockReset();
-    mocked.fetchSessionTitle.mockImplementation(async (session: { title: string }) => session.title);
+    mocked.fetchSessionTitle.mockImplementation(
+      async (session: { title: string }) => session.title,
+    );
     mocked.getSession.mockReset().mockResolvedValue({ data: undefined });
     mocked.loadRecentSessionDirectories.mockReset();
     mocked.loadRecentSessionDirectories.mockResolvedValue(["D:/repo"]);
@@ -320,11 +330,7 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       cleanup(reason: string): void;
     };
   }> {
-    const [
-      { createEventSubscriptionService },
-      sessionService,
-      settingsStore,
-    ] = await Promise.all([
+    const [{ createEventSubscriptionService }, sessionService, settingsStore] = await Promise.all([
       import("../../../src/bot/services/event-subscription-service.js"),
       import("../../../src/app/services/session-service.js"),
       import("../../../src/app/stores/settings-store.js"),
@@ -370,18 +376,16 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       const { api, summaryAggregator } = await setupService();
       activeContainer.foregroundSessionState.markBusy("session-1", "D:/repo");
       emitBashTool(summaryAggregator, "running");
-      await vi.waitFor(
-        () => expect(api.sendMessage).toHaveBeenCalled(),
-        { timeout: STREAM_WAIT_TIMEOUT_MS },
-      );
+      await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalled(), {
+        timeout: STREAM_WAIT_TIMEOUT_MS,
+      });
       api.editMessageText.mockRejectedValueOnce({
         error: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
       });
       emitBashTool(summaryAggregator, "completed");
-      await vi.waitFor(
-        () => expect(api.editMessageText).toHaveBeenCalledTimes(1),
-        { timeout: STREAM_WAIT_TIMEOUT_MS },
-      );
+      await vi.waitFor(() => expect(api.editMessageText).toHaveBeenCalledTimes(1), {
+        timeout: STREAM_WAIT_TIMEOUT_MS,
+      });
       emitSessionIdle(summaryAggregator, { interrupted: true, reason: "user" });
       await vi.waitFor(
         () => {
@@ -391,7 +395,11 @@ describe("bot/services/event-subscription-service lifecycle", () => {
         },
         { timeout: STREAM_WAIT_TIMEOUT_MS },
       );
-      expect(api.editMessageText).toHaveBeenLastCalledWith(42, 100, expect.not.stringContaining("⏳"));
+      expect(api.editMessageText).toHaveBeenLastCalledWith(
+        42,
+        100,
+        expect.not.stringContaining("⏳"),
+      );
       emitBashTool(summaryAggregator, "completed");
       await settle();
       expect(api.sendMessage).toHaveBeenCalledTimes(1);
@@ -460,9 +468,8 @@ describe("bot/services/event-subscription-service lifecycle", () => {
   describe("session idle ordering", () => {
     it("resets stream throttle on idle even when no run was started", async () => {
       const { summaryAggregator } = await setupService();
-      const { noteStreamActivity, getStreamThrottleMs } = await import(
-        "../../../src/bot/streaming/stream-throttle.js"
-      );
+      const { noteStreamActivity, getStreamThrottleMs } =
+        await import("../../../src/bot/streaming/stream-throttle.js");
 
       noteStreamActivity("session-1", Date.now() - 10 * 60_000);
       expect(getStreamThrottleMs("session-1")).toBe(5_000);
@@ -798,9 +805,7 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       expect(hasActiveStream("session-1")).toBe(true);
 
       emitAssistantCompleted(summaryAggregator, "new-answer");
-      await vi.waitFor(() =>
-        expect(collectSentTexts(api)).toEqual(["New session reply"]),
-      );
+      await vi.waitFor(() => expect(collectSentTexts(api)).toEqual(["New session reply"]));
     });
 
     it("keeps an Off answer final-only after a switch, and streams the next answer", async () => {
@@ -823,9 +828,12 @@ describe("bot/services/event-subscription-service lifecycle", () => {
 
       emitAssistantMessage(summaryAggregator, "message-2");
       emitAssistantTextPart(summaryAggregator, "Visible Edit partial", "message-2");
-      await vi.waitFor(() => {
-        expect(collectSentTexts(api)).toEqual(["Complete Off answer", "Visible Edit partial"]);
-      }, { timeout: STREAM_WAIT_TIMEOUT_MS });
+      await vi.waitFor(
+        () => {
+          expect(collectSentTexts(api)).toEqual(["Complete Off answer", "Visible Edit partial"]);
+        },
+        { timeout: STREAM_WAIT_TIMEOUT_MS },
+      );
     });
 
     it("finishes an answer with the streamer it was started with after a switch to draft", async () => {
@@ -905,9 +913,7 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       emitAssistantTextPart(summaryAggregator, "Unfinished reply", "message-3");
       emitAssistantCompleted(summaryAggregator, "message-3", true);
       emitSessionError(summaryAggregator, "Provider failed");
-      await vi.waitFor(() =>
-        expect(collectSentTexts(api).at(-1)).toContain("Provider failed"),
-      );
+      await vi.waitFor(() => expect(collectSentTexts(api).at(-1)).toContain("Provider failed"));
 
       expect(collectSentTexts(api)).toHaveLength(3);
       expect(api.sendMessageDraft).not.toHaveBeenCalled();
@@ -1113,6 +1119,35 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       expect(defined(api.sendMessage.mock.calls[0])[2]).toHaveProperty("reply_markup");
     });
 
+    it("keeps announcing a session switched away from while it was busy", async () => {
+      const { api, dispatch } = await setupBackgroundNoticeService();
+      const { setCurrentSession } = await import("../../../src/app/stores/settings-store.js");
+      activeContainer.foregroundSessionState.markBusy("session-1", "D:/repo");
+      activeContainer.attachManager.attach("session-1", "D:/repo");
+      activeContainer.attachManager.markBusy("session-1");
+      setCurrentSession({ id: "session-2", title: "Other", directory: "D:/repo" });
+      mocked.getSession.mockResolvedValue({
+        data: { id: "session-1", title: "Busy work", directory: "D:/repo" },
+      });
+
+      dispatch({
+        type: "session.created",
+        properties: { info: { id: "session-1", title: "Busy work" } },
+      });
+      dispatch({
+        type: "message.updated",
+        properties: {
+          info: { id: "m-busy", sessionID: "session-1", role: "assistant", time: { completed: 2 } },
+        },
+      });
+      dispatch({ type: "session.idle", properties: { sessionID: "session-1" } });
+
+      await vi.waitFor(() => {
+        expect(api.sendMessage).toHaveBeenCalledTimes(1);
+      });
+      expect(defined(api.sendMessage.mock.calls[0]?.[1])).toContain("[repo] Busy work");
+    });
+
     it("delivers a worktree reply when selection clears between completion and idle", async () => {
       const { api, service } = await setupService();
       const { setCurrentProject, clearProject, clearSession } =
@@ -1134,7 +1169,10 @@ describe("bot/services/event-subscription-service lifecycle", () => {
 
       await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
       expect(defined(api.sendMessage.mock.calls[0]?.[1])).toContain("[linked] Background work");
-      expect(mocked.getSession).toHaveBeenCalledExactlyOnceWith({ sessionID: "session-9", directory });
+      expect(mocked.getSession).toHaveBeenCalledExactlyOnceWith({
+        sessionID: "session-9",
+        directory,
+      });
     });
 
     it.each(["before sending", "during an accepted send"])(
@@ -1143,8 +1181,12 @@ describe("bot/services/event-subscription-service lifecycle", () => {
         const { api, service, summaryAggregator } = await setupService({
           responseStreamingMode: "off",
         });
-        const { setCurrentProject, clearSession, setSessionReplyReadState, getSessionReplyReadState } =
-          await import("../../../src/app/stores/settings-store.js");
+        const {
+          setCurrentProject,
+          clearSession,
+          setSessionReplyReadState,
+          getSessionReplyReadState,
+        } = await import("../../../src/app/stores/settings-store.js");
         await setSessionReplyReadState({ baselineAt: 1, sessions: {} });
         mocked.getSession.mockResolvedValue({
           data: { id: "session-1", title: "Test session", directory: "D:/repo" },
@@ -1152,7 +1194,11 @@ describe("bot/services/event-subscription-service lifecycle", () => {
         const completeLiveSend = timing === "during an accepted send";
         let acceptSend!: (value: { message_id: number }) => void;
         if (completeLiveSend) {
-          api.sendMessage.mockReturnValueOnce(new Promise((resolve) => { acceptSend = resolve; }));
+          api.sendMessage.mockReturnValueOnce(
+            new Promise((resolve) => {
+              acceptSend = resolve;
+            }),
+          );
         }
         emitAssistantTextPart(summaryAggregator, "Foreground answer");
         const completedAt = Date.now();
@@ -1160,12 +1206,15 @@ describe("bot/services/event-subscription-service lifecycle", () => {
           type: "message.updated",
           properties: {
             info: {
-              id: "message-1", sessionID: "session-1", role: "assistant",
+              id: "message-1",
+              sessionID: "session-1",
+              role: "assistant",
               time: { completed: completedAt },
             },
           },
         });
-        if (completeLiveSend) await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalledOnce());
+        if (completeLiveSend)
+          await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalledOnce());
 
         clearSession();
         setCurrentProject({ id: "other", name: "other", worktree: "D:/other" });
@@ -1218,7 +1267,9 @@ describe("bot/services/event-subscription-service lifecycle", () => {
           type: "message.updated",
           properties: {
             info: {
-              id: "message-1", sessionID: "session-1", role: "assistant",
+              id: "message-1",
+              sessionID: "session-1",
+              role: "assistant",
               time: { completed: completedAt },
             },
           },
@@ -1282,9 +1333,7 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       await vi.waitFor(() => {
         expect(api.sendMessage).toHaveBeenCalledTimes(1);
       });
-      expect(defined(api.sendMessage.mock.calls[0]?.[1])).toContain(
-        "[repo] new session",
-      );
+      expect(defined(api.sendMessage.mock.calls[0]?.[1])).toContain("[repo] new session");
       expect(defined(api.sendMessage.mock.calls[0]?.[1])).not.toContain("bg-session");
     });
   });
@@ -1307,7 +1356,8 @@ describe("bot/services/event-subscription-service lifecycle", () => {
 
     it("stays silent for the error that follows a user-requested abort", async () => {
       const { api, summaryAggregator } = await setupService();
-      const { markUserAbortRequested } = await import("../../../src/app/managers/abort-suppression-manager.js");
+      const { markUserAbortRequested } =
+        await import("../../../src/app/managers/abort-suppression-manager.js");
       const { foregroundSessionState } = activeContainer;
       foregroundSessionState.markBusy("session-1", "D:/repo");
       markUserAbortRequested("session-1");
@@ -1352,35 +1402,38 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       );
     }, 30_000);
 
-    it.each(["edit", "off"] as const)("releases the session when the final %s answer cannot be delivered", async (mode) => {
-      const { api, summaryAggregator } = await setupService({
-        startAssistantRun: true,
-        responseStreamingMode: mode,
-      });
-      const { foregroundSessionState, assistantRunState } = activeContainer;
-      const { telegramOutageNoticeService } = await import(
-        "../../../src/app/services/telegram-outage-notice-service.js"
-      );
-      foregroundSessionState.markBusy("session-1", "D:/repo");
-      const clearSpy = vi.spyOn(summaryAggregator as unknown as { clear(): void }, "clear");
-      const markSpy = vi.spyOn(telegramOutageNoticeService, "markAssistantReplyUndelivered");
-      api.sendMessage.mockRejectedValue(new Error("telegram unreachable"));
-      api.editMessageText.mockRejectedValue(new Error("telegram unreachable"));
+    it.each(["edit", "off"] as const)(
+      "releases the session when the final %s answer cannot be delivered",
+      async (mode) => {
+        const { api, summaryAggregator } = await setupService({
+          startAssistantRun: true,
+          responseStreamingMode: mode,
+        });
+        const { foregroundSessionState, assistantRunState } = activeContainer;
+        const { telegramOutageNoticeService } =
+          await import("../../../src/app/services/telegram-outage-notice-service.js");
+        foregroundSessionState.markBusy("session-1", "D:/repo");
+        const clearSpy = vi.spyOn(summaryAggregator as unknown as { clear(): void }, "clear");
+        const markSpy = vi.spyOn(telegramOutageNoticeService, "markAssistantReplyUndelivered");
+        api.sendMessage.mockRejectedValue(new Error("telegram unreachable"));
+        api.editMessageText.mockRejectedValue(new Error("telegram unreachable"));
 
-      emitAssistantTextPart(summaryAggregator, "Answer");
-      emitAssistantCompleted(summaryAggregator);
+        emitAssistantTextPart(summaryAggregator, "Answer");
+        emitAssistantCompleted(summaryAggregator);
 
-      await vi.waitFor(
-        () => {
-          expect(foregroundSessionState.isBusy()).toBe(false);
-        },
-        { timeout: STREAM_WAIT_TIMEOUT_MS },
-      );
-      expect(assistantRunState.finishRun("session-1", "assertion")).toBeNull();
-      expect(clearSpy).not.toHaveBeenCalled();
-      expect(markSpy).toHaveBeenCalled();
-      expect(api.sendMessage.mock.calls.filter((call) => call[1] === "Answer")).toHaveLength(1);
-    }, 30_000);
+        await vi.waitFor(
+          () => {
+            expect(foregroundSessionState.isBusy()).toBe(false);
+          },
+          { timeout: STREAM_WAIT_TIMEOUT_MS },
+        );
+        expect(assistantRunState.finishRun("session-1", "assertion")).toBeNull();
+        expect(clearSpy).not.toHaveBeenCalled();
+        expect(markSpy).toHaveBeenCalled();
+        expect(api.sendMessage.mock.calls.filter((call) => call[1] === "Answer")).toHaveLength(1);
+      },
+      30_000,
+    );
   });
 
   describe("assistant stream resilience", () => {
@@ -1426,7 +1479,9 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       await vi.waitFor(() => {
         expect(api.sendMessage).toHaveBeenCalledTimes(1);
       });
-      expect(String(defined(api.sendMessage.mock.calls[0]?.[1]))).toContain("typed in the terminal");
+      expect(String(defined(api.sendMessage.mock.calls[0]?.[1]))).toContain(
+        "typed in the terminal",
+      );
       expect(api.sendMessage.mock.calls[0]?.[2]).toMatchObject({ disable_notification: true });
     });
 
@@ -1547,9 +1602,9 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       );
 
       expect(String(findFooterCalls(api)[0]?.[1])).not.toContain("tok/s");
-      expect(assistantRunState.finishRun("session-1", "test")?.steps.map((step) => step.messageID)).toEqual([
-        "next-step",
-      ]);
+      expect(
+        assistantRunState.finishRun("session-1", "test")?.steps.map((step) => step.messageID),
+      ).toEqual(["next-step"]);
     }, 30_000);
 
     it("keeps a steered follow-up's step on the same run", async () => {
@@ -1581,9 +1636,9 @@ describe("bot/services/event-subscription-service lifecycle", () => {
       await settle();
 
       expect(findFooterCalls(api)).toHaveLength(0);
-      expect(assistantRunState.finishRun("session-1", "test")?.steps.map((step) => step.messageID)).toContain(
-        "steer-step",
-      );
+      expect(
+        assistantRunState.finishRun("session-1", "test")?.steps.map((step) => step.messageID),
+      ).toContain("steer-step");
     }, 30_000);
 
     it("opens a steered prompt's own run in place of a turn the bot did not start", async () => {

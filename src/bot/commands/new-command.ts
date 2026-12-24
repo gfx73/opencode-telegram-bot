@@ -2,7 +2,7 @@ import type { Bot } from "grammy";
 import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { CommandContext, Context } from "grammy";
 import { opencodeClient } from "../../opencode/client.js";
-import { setCurrentSession } from "../../app/services/session-service.js";
+import { getCurrentSession, setCurrentSession } from "../../app/services/session-service.js";
 import type { SessionInfo } from "../../app/types/session.js";
 import { ingestSessionInfoForCache } from "../../app/services/session-cache-service.js";
 import { getCurrentProject } from "../../app/stores/settings-store.js";
@@ -10,8 +10,7 @@ import { getStoredAgent, resolveProjectAgent } from "../../app/services/agent-se
 import { getStoredModel } from "../../app/services/model-selection-service.js";
 import { formatVariantForButton } from "../../app/services/variant-selection-service.js";
 import { createMainKeyboard } from "../keyboards/main-reply-keyboard.js";
-import { isForegroundBusy } from "../../app/services/run-control-service.js";
-import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
+import { leaveSessionOnSwitch } from "../../app/services/session-leave-service.js";
 import { logger } from "../../utils/logger.js";
 import { t } from "../../i18n/index.js";
 import { formatSessionTitle } from "../../app/formatters/session-title-formatter.js";
@@ -21,26 +20,32 @@ import { isProjectFolderAllowed } from "../../app/services/project-folder-filter
 
 export type NewCommandDeps = Pick<
   AppContainer,
+  | "assistantRunState"
   | "attachManager"
   | "ensureEventSubscription"
   | "foregroundSessionState"
+  | "goalManager"
   | "interactionManager"
   | "keyboardManager"
   | "permissionManager"
   | "questionManager"
+  | "resetAggregator"
   | "resetInteractions"
   | "summaryAggregator"
 > & {
   bot: Bot<Context>;
 };
 
+function readCurrentSession(): SessionInfo | null {
+  try {
+    return getCurrentSession?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function newCommand(ctx: CommandContext<Context>, deps: NewCommandDeps) {
   try {
-    if (isForegroundBusy(deps)) {
-      await replyBusyBlocked(ctx);
-      return;
-    }
-
     const currentProject = getCurrentProject();
 
     if (!currentProject) {
@@ -77,6 +82,10 @@ export async function newCommand(ctx: CommandContext<Context>, deps: NewCommandD
       title: session.title,
       directory: currentProject.worktree,
     };
+    const previousSession = readCurrentSession();
+    if (previousSession && previousSession.id !== sessionInfo.id) {
+      await leaveSessionOnSwitch(previousSession, deps, "new_command");
+    }
     setCurrentSession(sessionInfo);
     deps.resetInteractions("session_created");
     await ingestSessionInfoForCache(session);

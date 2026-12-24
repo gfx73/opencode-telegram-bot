@@ -7,10 +7,6 @@ import {
   loadEligibleGlobalSessions,
 } from "../../app/services/global-project-sessions-service.js";
 import {
-  isForegroundBusy,
-  type ForegroundBusyDeps,
-} from "../../app/services/run-control-service.js";
-import {
   switchToProject,
   type ProjectSwitchDeps,
 } from "../../app/services/project-switch-service.js";
@@ -41,7 +37,6 @@ import {
   PROJECT_SEARCH_RESULT_PREFIX,
   PROJECT_SEARCH_AGAIN,
 } from "../menus/project-selection-menu.js";
-import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { readInlineRowIndex } from "../menus/inline-row-revision.js";
 import { commitProjectSearchSwitch } from "../services/project-search-switch.js";
 import {
@@ -50,7 +45,6 @@ import {
 } from "../services/project-switch-presentation.js";
 
 export type ProjectSelectDeps = Pick<AppContainer, "ensureEventSubscription"> &
-  ForegroundBusyDeps &
   InlineMenuDeps &
   ProjectSwitchDeps &
   ProjectSwitchPresentationDeps;
@@ -66,11 +60,6 @@ export async function handleProjectSelect(ctx: Context, deps: ProjectSelectDeps)
 
   if (page === null && !isProjectSelection) {
     return false;
-  }
-
-  if (isForegroundBusy(deps)) {
-    await replyBusyBlocked(ctx);
-    return true;
   }
 
   if (page !== null) {
@@ -142,10 +131,6 @@ async function selectProject(
       await alert(ctx, "projects.folder_filtered");
       return true;
     }
-    if (search && isForegroundBusy(deps)) {
-      await replyBusyBlocked(ctx);
-      return true;
-    }
 
     const projectName = selectedProject.name || selectedProject.worktree;
     const commit = async () => {
@@ -203,10 +188,6 @@ export async function handleProjectSearchCallback(
   const data = ctx.callbackQuery?.data;
   if (!data || (data !== PROJECT_SEARCH_CALLBACK && !data.startsWith("projects:search:")))
     return false;
-  if (isForegroundBusy(deps)) {
-    await replyBusyBlocked(ctx);
-    return true;
-  }
   if (data === PROJECT_SEARCH_CALLBACK) {
     if (!(await ensureActiveInlineMenu(ctx, "project", deps))) return true;
     const initial = deps.interactionManager.getSnapshot();
@@ -250,7 +231,10 @@ export async function handleProjectSearchCallback(
       await ctx.answerCallbackQuery().catch(() => {});
       return true;
     }
-    const index = readInlineRowIndex(data.slice(PROJECT_SEARCH_RESULT_PREFIX.length), state.rowRevision);
+    const index = readInlineRowIndex(
+      data.slice(PROJECT_SEARCH_RESULT_PREFIX.length),
+      state.rowRevision,
+    );
     const id = index !== undefined && Array.isArray(state.ids) ? state.ids[index] : undefined;
     if (typeof id !== "string") {
       await alert(ctx, "inline.inactive_callback");

@@ -31,10 +31,9 @@ import {
   isGlobalRootSession,
 } from "../../app/services/global-project-sessions-service.js";
 import { createProjectSwitchPresentation } from "../services/project-switch-presentation.js";
+import { leaveSessionOnSwitch } from "../../app/services/session-leave-service.js";
 import { appendInlineMenuCancelButton, ensureActiveInlineMenu } from "../menus/inline-menu.js";
 import { readInlineRowIndex } from "../menus/inline-row-revision.js";
-import { isForegroundBusy } from "../../app/services/run-control-service.js";
-import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { logger } from "../../utils/logger.js";
 import { safeBackgroundTask } from "../../utils/safe-background-task.js";
 import { serverProjectFolderKey } from "../../utils/project-folder-paths.js";
@@ -83,6 +82,7 @@ import {
 
 export type SessionSelectDeps = Pick<
   AppContainer,
+  | "assistantRunState"
   | "attachManager"
   | "ensureEventSubscription"
   | "foregroundSessionState"
@@ -147,10 +147,6 @@ export async function handleSessionSearchCallback(
 ): Promise<boolean> {
   const data = ctx.callbackQuery?.data;
   if (!data || (data !== "session:search" && !data.startsWith("session:search:"))) return false;
-  if (isForegroundBusy(deps)) {
-    await replyBusyBlocked(ctx);
-    return true;
-  }
   if (data === "session:search") {
     if (!(await ensureActiveInlineMenu(ctx, "session", deps))) return true;
     const initial = deps.interactionManager.getSnapshot();
@@ -273,6 +269,8 @@ export async function selectSessionById(
     await alert(ctx, "sessions.select_project_first");
     return;
   }
+  // Taken before a project switch clears the selection, for re-selecting the same session.
+  const previousSession = getCurrentSession();
 
   const fromGroup = !options.resolvedSession && isFilteredGlobalProjectGroup(currentProject);
   let lookupDirectory = currentProject.worktree;
@@ -339,7 +337,10 @@ export async function selectSessionById(
     title: session.title,
     directory: session.directory || currentProject.worktree,
   };
-  const previousSession = getCurrentSession();
+  const currentBeforeAttach = getCurrentSession();
+  if (currentBeforeAttach && currentBeforeAttach.id !== session.id) {
+    await leaveSessionOnSwitch(currentBeforeAttach, deps, "session_switched");
+  }
   setCurrentSession(sessionInfo);
   // Pull before attaching so context uses the selected session's model.
   const modelChanged = await applySessionSettings(session, { readOnly });
@@ -467,7 +468,6 @@ function rejectBlockedBackgroundOpen(
   ctx: Context,
   deps: SessionSelectDeps,
 ): Promise<unknown> | undefined {
-  if (isForegroundBusy(deps)) return replyBusyBlocked(ctx);
   const activeInteraction = deps.interactionManager.getSnapshot();
   if (activeInteraction && activeInteraction.kind !== "inline") {
     return ctx
@@ -629,11 +629,6 @@ export async function handleSessionSelect(
   const callbackQuery = ctx.callbackQuery;
   if (!callbackQuery?.data || !callbackQuery.data.startsWith(SESSION_CALLBACK_PREFIX)) {
     return false;
-  }
-
-  if (isForegroundBusy(deps)) {
-    await replyBusyBlocked(ctx);
-    return true;
   }
 
   const page = parseSessionPageCallback(callbackQuery.data);

@@ -8,6 +8,7 @@ import {
   type ProcessPromptDeps,
 } from "../../../src/bot/handlers/prompt.js";
 import { promptAttachment } from "../../../src/app/managers/prompt-attachment-manager.js";
+import { promptQueue } from "../../../src/app/managers/prompt-queue-manager.js";
 import { createIncomingPrompt } from "../../../src/app/types/prompt.js";
 import { t } from "../../../src/i18n/index.js";
 import { config } from "../../../src/config.js";
@@ -40,9 +41,11 @@ const mocked = vi.hoisted(() => ({
   setBotAndChatIdMock: vi.fn(),
   attachToSessionMock: vi.fn(),
   getTtsModeMock: vi.fn(),
+  getPromptQueueModeMock: vi.fn(),
 }));
 
 vi.mock("../../../src/opencode/client.js", () => ({
+  opencodeServerVersion: "v2",
   opencodeClient: {
     session: {
       status: mocked.sessionStatusMock,
@@ -69,6 +72,7 @@ vi.mock("../../../src/app/stores/settings-store.js", () => ({
   getCurrentProject: vi.fn(() => mocked.currentProject),
   getCurrentSession: vi.fn(() => mocked.currentSession),
   getTtsMode: mocked.getTtsModeMock,
+  getPromptQueueMode: mocked.getPromptQueueModeMock,
 }));
 
 vi.mock("../../../src/app/services/agent-selection-service.js", () => ({
@@ -220,6 +224,9 @@ describe("bot/handlers/prompt", () => {
     mocked.attachToSessionMock.mockReset();
     mocked.getTtsModeMock.mockReset();
     mocked.getTtsModeMock.mockReturnValue("off");
+    mocked.getPromptQueueModeMock.mockReset();
+    mocked.getPromptQueueModeMock.mockReturnValue("off");
+    promptQueue.__resetForTests();
     mocked.isSessionReadOnlyMock.mockReset().mockResolvedValue(false);
     mocked.attachToSessionMock.mockResolvedValue({
       busy: false,
@@ -243,17 +250,22 @@ describe("bot/handlers/prompt", () => {
     mocked.getMissingFolderNoticeMock.mockReset().mockResolvedValue(null);
   });
 
-  it.each([false, true])("blocks implicit session creation in a filtered folder (skills: %s)", async (skill) => {
-    config.projectFolders.exclude = ["D:/Projects"];
-    mocked.currentSession = null;
-    const ctx = createContext();
-    expect(await processIncomingPrompt(ctx, createIncomingPrompt("Review"), createDeps(), {
-      skipProjectFolderCheck: skill,
-    })).toBe(false);
-    expect(ctx.reply).toHaveBeenCalledExactlyOnceWith(t("projects.folder_filtered"));
-    expect(mocked.sessionCreateMock).not.toHaveBeenCalled();
-    expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
-  });
+  it.each([false, true])(
+    "blocks implicit session creation in a filtered folder (skills: %s)",
+    async (skill) => {
+      config.projectFolders.exclude = ["D:/Projects"];
+      mocked.currentSession = null;
+      const ctx = createContext();
+      expect(
+        await processIncomingPrompt(ctx, createIncomingPrompt("Review"), createDeps(), {
+          skipProjectFolderCheck: skill,
+        }),
+      ).toBe(false);
+      expect(ctx.reply).toHaveBeenCalledExactlyOnceWith(t("projects.folder_filtered"));
+      expect(mocked.sessionCreateMock).not.toHaveBeenCalled();
+      expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("continues sending to an already followed session in a filtered folder", async () => {
     config.projectFolders.exclude = ["D:/Projects"];
@@ -836,25 +848,139 @@ describe("bot/handlers/prompt", () => {
     expect(deps.getModelCapabilities).toHaveBeenCalledTimes(1);
   });
 
-  it.each([false, true])("reports an inbox delivery failure only if reattached (%s)", async (reattach) => {
+  it.each([false, true])(
+    "reports an inbox delivery failure only if reattached (%s)",
+    async (reattach) => {
+      const ctx = createContext();
+      const result = deferred<{ error: Error }>();
+      mocked.v2InboxPromptMock.mockReturnValueOnce(result.promise);
+      const admission = admitPromptToInbox(
+        ctx,
+        createIncomingPrompt("Next task"),
+        createDeps(),
+        "queue",
+      );
+      await vi.waitFor(() => expect(mocked.v2InboxPromptMock).toHaveBeenCalledOnce());
+
+      container.attachManager.clear("test_detach");
+      if (reattach) {
+        container.attachManager.attach("session-1", "D:\\Projects\\Repo");
+      }
+      result.resolve({ error: new Error("OpenCode refused the inbox prompt") });
+
+      await expect(admission).resolves.toBeNull();
+      if (reattach) {
+        expect(ctx.reply).toHaveBeenCalledExactlyOnceWith(t("bot.prompt_send_error"));
+      } else {
+        expect(ctx.reply).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("steers a text prompt into the busy attached session's OpenCode V2 inbox", async () => {
+    mocked.getPromptQueueModeMock.mockReturnValue("steer");
+    mocked.sessionStatusMock.mockResolvedValue({
+      data: { "session-1": { type: "busy" } },
+      error: null,
+    });
+    mocked.v2InboxPromptMock.mockResolvedValue({ data: { inboxID: "inbox-1" }, error: null });
     const ctx = createContext();
-    const result = deferred<{ error: Error }>();
-    mocked.v2InboxPromptMock.mockReturnValueOnce(result.promise);
-    const admission = admitPromptToInbox(ctx, createIncomingPrompt("Next task"), createDeps(), "queue");
-    await vi.waitFor(() => expect(mocked.v2InboxPromptMock).toHaveBeenCalledOnce());
 
-    container.attachManager.clear("test_detach");
-    if (reattach) {
-      container.attachManager.attach("session-1", "D:\\Projects\\Repo");
-    }
-    result.resolve({ error: new Error("OpenCode refused the inbox prompt") });
+    const handled = await processIncomingPrompt(
+      ctx,
+      createIncomingPrompt("Also check tests"),
+      createDeps(),
+    );
 
-    await expect(admission).resolves.toBeNull();
-    if (reattach) {
-      expect(ctx.reply).toHaveBeenCalledExactlyOnceWith(t("bot.prompt_send_error"));
-    } else {
-      expect(ctx.reply).not.toHaveBeenCalled();
-    }
+    expect(handled).toBe(true);
+    expect(mocked.v2InboxPromptMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionID: "session-1",
+        directory: "D:\\Projects\\Repo",
+        delivery: "steer",
+        parts: [{ type: "text", text: "Also check tests" }],
+      }),
+    );
+    expect(ctx.reply).not.toHaveBeenCalledWith(t("bot.session_busy"));
+    expect(ctx.reply).toHaveBeenCalledWith(
+      t("queue.steer_added", { count: "1", max: "5" }),
+      expect.anything(),
+    );
+    expect(promptQueue.findByInboxId("inbox-1")).toMatchObject({
+      inbox: { sessionId: "session-1", inboxId: "inbox-1", delivery: "steer" },
+    });
+  });
+
+  it("queues a text prompt into the busy attached session's OpenCode V2 inbox in queue mode", async () => {
+    mocked.getPromptQueueModeMock.mockReturnValue("queue");
+    mocked.sessionStatusMock.mockResolvedValue({
+      data: { "session-1": { type: "busy" } },
+      error: null,
+    });
+    mocked.v2InboxPromptMock.mockResolvedValue({ data: { inboxID: "inbox-2" }, error: null });
+    const ctx = createContext();
+
+    const handled = await processIncomingPrompt(
+      ctx,
+      createIncomingPrompt("Next task"),
+      createDeps(),
+    );
+
+    expect(handled).toBe(true);
+    expect(mocked.v2InboxPromptMock).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionID: "session-1", delivery: "queue" }),
+    );
+    expect(ctx.reply).toHaveBeenCalledWith(
+      t("queue.added", { count: "1", max: "5" }),
+      expect.anything(),
+    );
+  });
+
+  it("keeps the explicit busy refusal for text when the prompt queue is off", async () => {
+    mocked.getPromptQueueModeMock.mockReturnValue("off");
+    mocked.sessionStatusMock.mockResolvedValue({
+      data: { "session-1": { type: "busy" } },
+      error: null,
+    });
+    const ctx = createContext();
+
+    const handled = await processIncomingPrompt(ctx, createIncomingPrompt("Not now"), createDeps());
+
+    expect(handled).toBe(false);
+    expect(mocked.v2InboxPromptMock).not.toHaveBeenCalled();
+    expect(ctx.reply).toHaveBeenCalledWith(t("bot.session_busy"));
+  });
+
+  it("prompts the attached idle session while another session runs in the background", async () => {
+    mocked.getPromptQueueModeMock.mockReturnValue("steer");
+    container.attachManager.attach("session-1", "D:\\Projects\\Repo");
+    container.foregroundSessionState.markBusy("session-other", "D:\\Projects\\Other");
+    mocked.sessionStatusMock.mockResolvedValue({
+      data: {
+        "session-1": { type: "idle" },
+        "session-other": { type: "busy" },
+      },
+      error: null,
+    });
+    const ctx = createContext();
+    const deps: ProcessPromptDeps = {
+      ...createDeps(),
+      attachManager: container.attachManager,
+      foregroundSessionState: container.foregroundSessionState,
+    };
+
+    const handled = await processIncomingPrompt(ctx, createIncomingPrompt("Work here"), deps);
+    await getScheduledBackgroundTask().task();
+
+    expect(handled).toBe(true);
+    expect(mocked.v2InboxPromptMock).not.toHaveBeenCalled();
+    expect(mocked.sessionPromptAsyncMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionID: "session-1",
+        parts: [{ type: "text", text: "Work here" }],
+      }),
+    );
+    expect(ctx.reply).not.toHaveBeenCalledWith(t("bot.session_busy"));
   });
 
   describe("pending /ls attachment", () => {

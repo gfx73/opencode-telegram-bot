@@ -264,6 +264,27 @@ describe("attach/service", () => {
     });
   });
 
+  it("restores busy state when attaching to a still-running session", async () => {
+    mocked.sessionStatusMock.mockResolvedValue({
+      data: { "session-1": { type: "busy" } },
+      error: null,
+    });
+
+    const result = await attachToSession({
+      ...deps,
+      bot: createBot(),
+      chatId: 777,
+      session: mocked.currentSession!,
+      ensureEventSubscription: mocked.ensureEventSubscriptionMock,
+    });
+
+    expect(result.busy).toBe(true);
+    expect(container.attachManager.isBusy()).toBe(true);
+    expect(container.foregroundSessionState.getBusySessions()).toEqual([
+      expect.objectContaining({ sessionId: "session-1", directory: "D:\\Projects\\Repo" }),
+    ]);
+  });
+
   it("does not resubscribe when already following the same session", async () => {
     const bot = createBot();
 

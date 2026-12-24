@@ -8,8 +8,9 @@ import type {
 import type { ProjectInfo } from "../types/project.js";
 import type { ModelInfo } from "../types/model.js";
 import { clearProject, setCurrentProject } from "../stores/settings-store.js";
-import { clearSession } from "./session-service.js";
-import { detachAttachedSession, type DetachSessionDeps } from "./attach-service.js";
+import { getCurrentSession } from "./session-service.js";
+import { leaveSessionOnSwitch } from "./session-leave-service.js";
+import type { DetachSessionDeps } from "./attach-service.js";
 import { stopEventListening } from "../../opencode/events.js";
 import { getStoredAgent, resolveProjectAgent } from "./agent-selection-service.js";
 import { getStoredModel } from "./model-selection-service.js";
@@ -38,7 +39,8 @@ export interface ProjectSwitchPresentation {
   ): ProjectSwitchReplyMarkup;
 }
 
-export type ProjectSwitchDeps = DetachSessionDeps & Pick<AppContainer, "resetInteractions">;
+export type ProjectSwitchDeps = DetachSessionDeps &
+  Pick<AppContainer, "assistantRunState" | "foregroundSessionState" | "resetInteractions">;
 
 interface SwitchToProjectOptions extends ProjectSwitchDeps {
   ensureEventSubscription?: AppContainer["ensureEventSubscription"] | undefined;
@@ -47,19 +49,25 @@ interface SwitchToProjectOptions extends ProjectSwitchDeps {
   readOnly?: boolean | undefined;
 }
 
+function readCurrentSession() {
+  try {
+    return getCurrentSession?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function switchToProject(
   ctx: Context,
   project: ProjectInfo | undefined,
   reason: string,
   options: SwitchToProjectOptions,
 ) {
-  detachAttachedSession(reason, options);
+  const previousSession = readCurrentSession();
+  await leaveSessionOnSwitch(previousSession, options, reason);
   if (!config.bot.trackBackgroundSessions) stopEventListening();
   if (project) setCurrentProject(project);
   else clearProject();
-  clearSession();
-  options.resetAggregator();
-  options.resetInteractions(reason);
 
   options.presentation.initializeKeyboard(ctx);
   if (config.bot.trackBackgroundSessions && !options.readOnly) {

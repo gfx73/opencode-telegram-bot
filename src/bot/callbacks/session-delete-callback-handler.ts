@@ -14,15 +14,12 @@ import { detachAttachedSession } from "../../app/services/attach-service.js";
 import { isProjectFolderAllowed } from "../../app/services/project-folder-filter.js";
 import { searchSessions } from "../../app/services/session-list-service.js";
 import { loadSessionBrowserPage } from "../../app/services/session-browser-service.js";
-import { isForegroundBusy } from "../../app/services/run-control-service.js";
+import { isForegroundBusy, isSessionBusy } from "../../app/services/run-control-service.js";
 import { clearPromptResponseMode } from "../handlers/prompt.js";
 import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { alert, cancelMenu, notify } from "./feedback.js";
 import { appendInlineMenuCancelButton } from "../menus/inline-menu.js";
-import {
-  bindSessionDirectories,
-  buildSessionSearchView,
-} from "../menus/session-selection-menu.js";
+import { bindSessionDirectories, buildSessionSearchView } from "../menus/session-selection-menu.js";
 import { buildSessionBrowserMenuView } from "../menus/session-browser-menu.js";
 import { opencodeClient } from "../../opencode/client.js";
 import { config } from "../../config.js";
@@ -473,11 +470,6 @@ async function handleDeleteAsk(
   revision: string,
   index: number,
 ): Promise<boolean> {
-  if (isForegroundBusy(deps)) {
-    await replyBusyBlocked(ctx);
-    return true;
-  }
-
   const menu = getSessionDeleteMenu(revision);
   const callbackMessageId = getCallbackMessageId(ctx);
   const chatId = getCallbackChatId(ctx);
@@ -505,6 +497,11 @@ async function handleDeleteAsk(
     return true;
   }
 
+  if (isSessionBusy(deps, row.sessionId)) {
+    await replyBusyBlocked(ctx);
+    return true;
+  }
+
   const pending = sessionDeleteConfirmations.create({
     chatId,
     userId,
@@ -516,10 +513,7 @@ async function handleDeleteAsk(
     title: row.title,
   });
   const keyboard = new InlineKeyboard()
-    .text(
-      t("sessions.delete.confirm.button"),
-      sessionDeleteConfirmCallbackData(pending.token),
-    )
+    .text(t("sessions.delete.confirm.button"), sessionDeleteConfirmCallbackData(pending.token))
     .text(t("inline.button.cancel"), sessionDeleteCancelCallbackData(pending.token));
 
   await ctx.answerCallbackQuery().catch(() => {});
@@ -560,11 +554,6 @@ async function handleDeleteConfirm(
   deps: SessionDeleteCallbackDeps,
   token: string,
 ): Promise<boolean> {
-  if (isForegroundBusy(deps)) {
-    await replyBusyBlocked(ctx);
-    return true;
-  }
-
   const chatId = getCallbackChatId(ctx);
   const userId = getCallbackUserId(ctx);
   const messageId = getCallbackMessageId(ctx);
@@ -587,11 +576,7 @@ async function handleDeleteConfirm(
   if (
     !menu ||
     menu.kind !== pending.menuKind ||
-    !isMenuActiveForRevision(
-      deps.interactionManager.getSnapshot(),
-      menu,
-      pending.menuMessageId,
-    )
+    !isMenuActiveForRevision(deps.interactionManager.getSnapshot(), menu, pending.menuMessageId)
   ) {
     sessionDeleteConfirmations.complete(token, "cancelled");
     await alert(ctx, "inline.inactive_callback");
@@ -623,23 +608,27 @@ async function handleDeleteConfirm(
     return true;
   }
   const session = lookup.session;
-  if (!isMenuActiveForRevision(deps.interactionManager.getSnapshot(), menu, pending.menuMessageId)) {
+  if (
+    !isMenuActiveForRevision(deps.interactionManager.getSnapshot(), menu, pending.menuMessageId)
+  ) {
     sessionDeleteConfirmations.complete(token, "cancelled");
     await alert(ctx, "inline.inactive_callback");
     return true;
   }
-  if (isForegroundBusy(deps)) {
+  if (isSessionBusy(deps, session.id)) {
     sessionDeleteConfirmations.release(token);
     await replyBusyBlocked(ctx);
     return true;
   }
 
-  if (!isMenuActiveForRevision(deps.interactionManager.getSnapshot(), menu, pending.menuMessageId)) {
+  if (
+    !isMenuActiveForRevision(deps.interactionManager.getSnapshot(), menu, pending.menuMessageId)
+  ) {
     sessionDeleteConfirmations.complete(token, "cancelled");
     await alert(ctx, "inline.inactive_callback");
     return true;
   }
-  if (isForegroundBusy(deps)) {
+  if (isSessionBusy(deps, session.id)) {
     sessionDeleteConfirmations.release(token);
     await replyBusyBlocked(ctx);
     return true;
