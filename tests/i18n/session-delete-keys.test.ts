@@ -36,7 +36,6 @@ const SESSION_DELETE_KEYS: I18nKey[] = [
   "sessions.delete.confirm.button",
   "sessions.delete.success",
   "sessions.delete.already_deleted",
-  "sessions.delete.active_job",
   "sessions.delete.error",
   "sessions.delete.callback.unknown",
   "sessions.delete.callback.expired",
@@ -50,7 +49,7 @@ function placeholders(value: string): string[] {
   return [...new Set(value.match(PLACEHOLDER_PATTERN) ?? [])].sort();
 }
 
-describe("Autopilot session delete i18n", () => {
+describe("Session delete i18n", () => {
   it("defines every session delete key in all locales with placeholder parity", () => {
     for (const [code, dictionary] of Object.entries(LOCALES)) {
       for (const key of SESSION_DELETE_KEYS) {
@@ -66,7 +65,6 @@ describe("Autopilot session delete i18n", () => {
   it("keeps callback-answer delete strings within Telegram's 200-character limit", () => {
     const callbackKeys: I18nKey[] = [
       "sessions.delete.already_deleted",
-      "sessions.delete.active_job",
       "sessions.delete.error",
       "sessions.delete.callback.unknown",
       "sessions.delete.callback.expired",

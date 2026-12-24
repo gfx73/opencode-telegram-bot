@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Context } from "grammy";
-import type { AppContainer } from "../../src/app/bootstrap/app-container.js";
-import type { SessionListItem } from "../../src/app/services/session-list-service.js";
-import type { RecentSession } from "../../src/app/services/recent-sessions-service.js";
-import type { SessionBrowserRow } from "../../src/app/services/session-browser-service.js";
-import { createTestAppContainer } from "../helpers/app-container.js";
-import { t } from "../../src/i18n/index.js";
+import type { AppContainer } from "../../../src/app/bootstrap/app-container.js";
+import type { SessionListItem } from "../../../src/app/services/session-list-service.js";
+import type { RecentSession } from "../../../src/app/services/recent-sessions-service.js";
+import type { SessionBrowserRow } from "../../../src/app/services/session-browser-service.js";
+import { createTestAppContainer } from "../../helpers/app-container.js";
+import { t } from "../../../src/i18n/index.js";
 import {
   buildSessionSearchView,
   buildSessionSelectionMenuView,
   bindSessionDirectories,
-} from "../../src/bot/menus/session-selection-menu.js";
-import { buildRecentMenu } from "../../src/bot/menus/recent-selection-menu.js";
+} from "../../../src/bot/menus/session-selection-menu.js";
+import { buildRecentMenu } from "../../../src/bot/menus/recent-selection-menu.js";
 import {
   SESSION_DELETE_CALLBACK_PREFIX,
   parseSessionDeleteCallback,
@@ -20,9 +20,9 @@ import {
   sessionDeleteCancelCallbackData,
   sessionDeleteConfirmations,
   sessionDeleteConfirmCallbackData,
-} from "../../src/autopilot/session-delete-service.js";
-import { resetSessionDeleteMenusForTests } from "../../src/autopilot/session-delete-menu.js";
-import { handleSessionDeleteCallback } from "../../src/autopilot/session-delete-callback-handler.js";
+} from "../../../src/app/services/session-delete-service.js";
+import { resetSessionDeleteMenusForTests } from "../../../src/bot/menus/session-delete-menu.js";
+import { handleSessionDeleteCallback } from "../../../src/bot/callbacks/session-delete-callback-handler.js";
 
 const mocked = vi.hoisted(() => ({
   sessionGet: vi.fn(),
@@ -36,7 +36,7 @@ const mocked = vi.hoisted(() => ({
   searchSessions: vi.fn(),
 }));
 
-vi.mock("../../src/opencode/client.js", () => ({
+vi.mock("../../../src/opencode/client.js", () => ({
   opencodeClient: {
     session: {
       get: mocked.sessionGet,
@@ -45,28 +45,28 @@ vi.mock("../../src/opencode/client.js", () => ({
   },
 }));
 
-vi.mock("../../src/app/stores/settings-store.js", () => ({
+vi.mock("../../../src/app/stores/settings-store.js", () => ({
   getCurrentProject: mocked.getCurrentProject,
   getCurrentSession: mocked.getCurrentSession,
 }));
 
-vi.mock("../../src/app/services/session-service.js", () => ({
+vi.mock("../../../src/app/services/session-service.js", () => ({
   clearSession: mocked.clearSession,
 }));
 
-vi.mock("../../src/app/services/attach-service.js", () => ({
+vi.mock("../../../src/app/services/attach-service.js", () => ({
   detachAttachedSession: mocked.detachAttachedSession,
 }));
 
-vi.mock("../../src/bot/handlers/prompt.js", () => ({
+vi.mock("../../../src/bot/handlers/prompt.js", () => ({
   clearPromptResponseMode: mocked.clearPromptResponseMode,
 }));
 
-vi.mock("../../src/app/services/session-list-service.js", () => ({
+vi.mock("../../../src/app/services/session-list-service.js", () => ({
   searchSessions: mocked.searchSessions,
 }));
 
-vi.mock("../../src/app/services/session-browser-service.js", () => ({
+vi.mock("../../../src/app/services/session-browser-service.js", () => ({
   loadSessionBrowserPage: mocked.loadSessionBrowserPage,
 }));
 
@@ -277,7 +277,7 @@ async function askAndGetConfirmation(
   };
 }
 
-describe("Autopilot session delete callback data", () => {
+describe("Session delete callback data", () => {
   it("fits Telegram callback data within 64 bytes and round-trips", () => {
     const revision = "0123456789ab";
     const token = "123e4567-e89b-12d3-a456-426614174000";
@@ -292,9 +292,9 @@ describe("Autopilot session delete callback data", () => {
     expect(parseSessionDeleteCallback(confirm)).toEqual({ action: "confirm", token });
     expect(parseSessionDeleteCallback(cancel)).toEqual({ action: "cancel", token });
 
-    expect(parseSessionDeleteCallback(`autopilot:sdel:ask:${"x".repeat(20)}:0`)).toBeNull();
-    expect(parseSessionDeleteCallback("autopilot:sdel:ask:session-1:0")).toBeNull();
-    expect(parseSessionDeleteCallback(`autopilot:sdel:ok:${"a".repeat(36)}`)).toBeNull();
+    expect(parseSessionDeleteCallback(`sdel:ask:${"x".repeat(20)}:0`)).toBeNull();
+    expect(parseSessionDeleteCallback("sdel:ask:session-1:0")).toBeNull();
+    expect(parseSessionDeleteCallback(`sdel:ok:${"a".repeat(36)}`)).toBeNull();
   });
 
   it("generates <=64-byte delete buttons for session, search and recent menus", () => {
@@ -307,7 +307,7 @@ describe("Autopilot session delete callback data", () => {
       const deleteData = view.keyboard.inline_keyboard
         .flat()
         .map(callbackDataOf)
-        .filter((data): data is string => !!data && data.includes(":sdel:"));
+        .filter((data): data is string => !!data && data.startsWith(SESSION_DELETE_CALLBACK_PREFIX));
       expect(deleteData.length).toBe(10);
       for (const data of deleteData) {
         expect(Buffer.byteLength(data, "utf8")).toBeLessThanOrEqual(64);
@@ -317,7 +317,7 @@ describe("Autopilot session delete callback data", () => {
   });
 });
 
-describe("Autopilot session deletion flow", () => {
+describe("Session deletion flow", () => {
   beforeEach(() => {
     resetSessionDeleteConfirmationsForTests();
     resetSessionDeleteMenusForTests();
@@ -539,28 +539,6 @@ describe("Autopilot session deletion flow", () => {
     expect(sessionDeleteConfirmations.get(token)).toMatchObject({ state: "pending" });
   });
 
-  it("refuses deletion while an active Autopilot job references the session", async () => {
-    const monitor = {
-      getJobStore: () => ({
-        getConfiguredRoots: () => ["/repo"],
-        listJobs: async () => [{ jobId: "job-1", sessionId: "session-1", status: "running" }],
-      }),
-    };
-    const container = createDeps({ autopilotJobMonitor: monitor as never });
-    const view = openSessionMenu(container, [makeSession(1)]);
-    const { confirmData, token } = await askAndGetConfirmation(container, view);
-
-    const confirm = createContext(confirmData, { messageId: 500 });
-    expect(await handleSessionDeleteCallback(confirm.ctx, container)).toBe(true);
-
-    expect(confirm.answerCallbackQuery).toHaveBeenCalledWith({
-      text: t("sessions.delete.active_job"),
-      show_alert: true,
-    });
-    expect(mocked.sessionDelete).not.toHaveBeenCalled();
-    expect(mocked.clearSession).not.toHaveBeenCalled();
-    expect(sessionDeleteConfirmations.get(token)).toMatchObject({ state: "pending" });
-  });
 
   it("rejects stale menu revisions and stale confirmation tokens without deleting", async () => {
     const container = createDeps();

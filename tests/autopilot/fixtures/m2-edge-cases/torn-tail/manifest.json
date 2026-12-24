@@ -1,8 +1,0 @@
-{
-  "job_id": "20261223-120000-contract-full",
-  "framework_commit": "4c7af7c792b24fe7373d8c55aa713f95c3cd66e9",
-  "path_placeholder": "/autopilot-fixture/project",
-  "source": "derived from m2-full-run real emitter output by truncating the final line mid-JSON to simulate a crashed writer",
-  "notify": "full",
-  "description": "Partial trailing line fixture for JobJournal partial-tail handling and final synthesis fallback."
-}

@@ -3,12 +3,12 @@
  * revision so old buttons cannot act on a newer page or filtered list.
  */
 import type { InlineKeyboard } from "grammy";
-import { t } from "../i18n/index.js";
-import { newInlineRowRevision } from "../bot/menus/inline-row-revision.js";
+import { t } from "../../i18n/index.js";
+import { newInlineRowRevision } from "./inline-row-revision.js";
 import {
   sessionDeleteAskCallbackData,
   type SessionDeleteMenuKind,
-} from "./session-delete-service.js";
+} from "../../app/services/session-delete-service.js";
 
 export interface SessionDeleteMenuRow {
   sessionId: string;

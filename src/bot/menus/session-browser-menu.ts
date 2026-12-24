@@ -13,7 +13,7 @@ import { resolveProjectName } from "./project-name.js";
 import {
   appendSessionDeleteButton,
   registerSessionDeleteMenu,
-} from "../../autopilot/session-delete-menu.js";
+} from "./session-delete-menu.js";
 
 export const SESSION_CALLBACK_PREFIX = "session:";
 export const RECENT_CALLBACK_PREFIX = "recent:";

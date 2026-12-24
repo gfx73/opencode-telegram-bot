@@ -3,11 +3,15 @@
 > **Autopilot fork:** This repository is the public MIT fork
 > [`gfx73/opencode-telegram-bot`](https://github.com/gfx73/opencode-telegram-bot) of
 > [`grinev/opencode-telegram-bot`](https://github.com/grinev/opencode-telegram-bot),
-> pinned at upstream `v0.31.0` (`3841f74`). It keeps the upstream license and adds
-> Autopilot job journal integration under `src/autopilot/`. Session metadata
-> (`sessionUi.interactive === false`) marks noninteractive sessions whose prompts
-> and background notices the bot ignores. See [docs/fork.md](docs/fork.md) for
-> provenance, upstream sync, fork release/pinning, and M1 hook points.
+> pinned at upstream `v0.31.0` (`3841f74`). It keeps the upstream license and is
+> a generic Telegram client for OpenCode with optional `sessionUi` session
+> metadata, a unified `/sessions`/`/recent` browser with owner-confirmed
+> session deletion, read-only missing-folder sessions, and suppression of
+> prompts and background notices for noninteractive sessions
+> (`sessionUi.interactive === false`). Task dispatch, PR creation, and merges
+> are handled by the runner/agent tooling, not the bot. See
+> [docs/fork.md](docs/fork.md) for provenance, upstream sync, fork
+> release/pinning, and the simplified bot scope.
 
 [![npm version](https://img.shields.io/npm/v/@grinev/opencode-telegram-bot)](https://www.npmjs.com/package/@grinev/opencode-telegram-bot)
 [![npm downloads](https://img.shields.io/npm/dm/@grinev/opencode-telegram-bot)](https://www.npmjs.com/package/@grinev/opencode-telegram-bot)
@@ -152,10 +156,7 @@ opencode-telegram config
 
 | Command           | Description                                             |
 | ----------------- | ------------------------------------------------------- |
-| `/status`         | Bot version, server health, current project, session, model, and (when enabled) active Autopilot job count |
-| `/jobs`           | List recent Autopilot jobs (`/jobs all` across allowed projects; 10 per page) |
-| `/job`            | Show details for an Autopilot job by id or unique id prefix |
-| `/ship`           | Send a task to the orchestrator agent through the local runner |
+| `/status`         | Bot version, server health, current project, session, and model |
 | `/usage`          | Show current OpenCode Go usage limits and reset times (V2 only) |
 | `/new`            | Create a new session                                    |
 | `/abort`          | Abort the current task                                  |

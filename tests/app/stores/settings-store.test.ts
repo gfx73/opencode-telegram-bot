@@ -17,7 +17,6 @@ import {
   getSendDiffFileAttachments,
   getSessionReplyReadState,
   getShowAssistantRunFooter,
-  getShowAutopilotJobs,
   getShowBackgroundSessionNotifications,
   getShowConnectionNotices,
   getShowThinkingContent,
@@ -36,7 +35,6 @@ import {
   setSendDiffFileAttachments,
   setSessionReplyReadState,
   setShowAssistantRunFooter,
-  setShowAutopilotJobs,
   setShowBackgroundSessionNotifications,
   setShowConnectionNotices,
   setShowThinkingContent,
@@ -110,29 +108,19 @@ describe("app/stores/settings-store", () => {
     expect(getShowBackgroundSessionNotifications()).toBe(true);
   });
 
-  it("shows Autopilot job updates by default and persists toggles", async () => {
-    await loadSettings();
-
-    expect(getShowAutopilotJobs()).toBe(true);
-
-    setShowAutopilotJobs(false);
-    await flushSettings();
-
-    const stored = JSON.parse(
-      await readFile(path.join(tempHome, "settings.json"), "utf-8"),
-    ) as { showAutopilotJobs?: boolean };
-    expect(stored.showAutopilotJobs).toBe(false);
-  });
-
-  it("loads the Autopilot job updates setting from settings.json", async () => {
+  it("ignores and drops the legacy showAutopilotJobs setting from settings.json", async () => {
+    const settingsPath = path.join(tempHome, "settings.json");
     await writeFile(
-      path.join(tempHome, "settings.json"),
-      JSON.stringify({ showAutopilotJobs: false }),
+      settingsPath,
+      JSON.stringify({ showAutopilotJobs: false, showConnectionNotices: false }),
     );
 
     await loadSettings();
+    await flushSettings();
 
-    expect(getShowAutopilotJobs()).toBe(false);
+    expect(getShowConnectionNotices()).toBe(false);
+    const stored = JSON.parse(await readFile(settingsPath, "utf-8")) as Record<string, unknown>;
+    expect(stored).not.toHaveProperty("showAutopilotJobs");
   });
 
   it("shows startup and connection notices by default", async () => {

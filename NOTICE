@@ -17,7 +17,8 @@ The upstream project and this fork are distributed under the MIT License.
 Fork-specific modifications are provided under the same MIT License. See
 LICENSE for the full license text.
 
-Purpose of the fork: integrate Autopilot's local job journal with the Telegram
-bot (job journal reader, job status/detail commands, rendering of full,
-compact, and slim job updates, and an owner-confirmed merge flow) while
-keeping the upstream Telegram/OpenCode bot behavior intact.
+Purpose of the fork: provide an Autopilot-friendly generic Telegram client for
+OpenCode with optional sessionUi metadata, a unified session browser,
+read-only missing-folder sessions, and owner-confirmed session deletion while
+keeping the upstream Telegram/OpenCode bot behavior intact. Task dispatch,
+worktrees, PRs, and merges are handled by runner/agent tooling outside the bot.

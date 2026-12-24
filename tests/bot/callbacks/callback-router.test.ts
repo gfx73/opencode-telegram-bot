@@ -6,8 +6,6 @@ import { startInteractionForTest } from "../../helpers/interaction.js";
 const mocked = vi.hoisted(() => ({
   resetInteractionError: vi.fn(),
   handleAgentSelect: vi.fn(),
-  handleAutopilotCallback: vi.fn(),
-  handleMergeCallback: vi.fn(),
   handleSessionDeleteCallback: vi.fn(),
   handleCommandsCallback: vi.fn(),
   handleCompactConfirm: vi.fn(),
@@ -48,13 +46,7 @@ vi.mock("../../../src/utils/logger.js", () => ({
 vi.mock("../../../src/bot/callbacks/agent-selection-callback-handler.js", () => ({
   handleAgentSelect: mocked.handleAgentSelect,
 }));
-vi.mock("../../../src/bot/callbacks/autopilot-jobs-callback-handler.js", () => ({
-  handleAutopilotCallback: mocked.handleAutopilotCallback,
-}));
-vi.mock("../../../src/bot/callbacks/merge-callback-handler.js", () => ({
-  handleMergeCallback: mocked.handleMergeCallback,
-}));
-vi.mock("../../../src/autopilot/session-delete-callback-handler.js", () => ({
+vi.mock("../../../src/bot/callbacks/session-delete-callback-handler.js", () => ({
   handleSessionDeleteCallback: mocked.handleSessionDeleteCallback,
 }));
 vi.mock("../../../src/bot/callbacks/command-catalog-callback-handler.js", () => ({
@@ -128,8 +120,6 @@ import { createTestAppContainer } from "../../helpers/app-container.js";
 
 const tableHandlers = [
   mocked.handleAgentSelect,
-  mocked.handleAutopilotCallback,
-  mocked.handleMergeCallback,
   mocked.handleSessionDeleteCallback,
   mocked.handleCommandsCallback,
   mocked.handleCompactConfirm,
@@ -194,42 +184,28 @@ describe("bot/callbacks/callback-router", () => {
     expect(calledHandlers).toEqual([mocked.handleSettingsCallback]);
   });
 
-  it("routes autopilot callbacks to the Autopilot handler", async () => {
-    mocked.handleAutopilotCallback.mockResolvedValue(true);
+  it("routes session delete callbacks to the delete handler", async () => {
+    mocked.handleSessionDeleteCallback.mockResolvedValue(true);
+    const callback = registerAndGetCallback();
+    const ctx = createCallbackContext("sdel:ask:0123456789ab:0");
+
+    await callback(ctx);
+
+    const calledHandlers = tableHandlers.filter((handler) => handler.mock.calls.length > 0);
+    expect(calledHandlers).toEqual([mocked.handleSessionDeleteCallback]);
+    expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
+  });
+
+  it("rejects removed autopilot command callbacks as unknown", async () => {
     const callback = registerAndGetCallback();
     const ctx = createCallbackContext("autopilot:jobs:page:all:1");
 
     await callback(ctx);
 
-    expect(mocked.handleMergeCallback).toHaveBeenCalledTimes(1);
-    expect(mocked.handleAutopilotCallback).toHaveBeenCalledTimes(1);
-    expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
-  });
-
-  it("routes merge callbacks to the merge handler before the jobs handler", async () => {
-    mocked.handleMergeCallback.mockResolvedValue(true);
-    const callback = registerAndGetCallback();
-    const ctx = createCallbackContext("autopilot:merge:confirm:token");
-
-    await callback(ctx);
-
-    expect(mocked.handleMergeCallback).toHaveBeenCalledTimes(1);
-    expect(mocked.handleSessionDeleteCallback).not.toHaveBeenCalled();
-    expect(mocked.handleAutopilotCallback).not.toHaveBeenCalled();
-    expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
-  });
-
-  it("routes session delete callbacks to the delete handler before the jobs handler", async () => {
-    mocked.handleSessionDeleteCallback.mockResolvedValue(true);
-    const callback = registerAndGetCallback();
-    const ctx = createCallbackContext("autopilot:sdel:ask:0123456789ab:0");
-
-    await callback(ctx);
-
-    expect(mocked.handleMergeCallback).toHaveBeenCalledTimes(1);
-    expect(mocked.handleSessionDeleteCallback).toHaveBeenCalledTimes(1);
-    expect(mocked.handleAutopilotCallback).not.toHaveBeenCalled();
-    expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
+    for (const handler of tableHandlers) {
+      expect(handler).not.toHaveBeenCalled();
+    }
+    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: "callback.unknown_command" });
   });
 
   it("runs the model handlers as a chain until one handles the callback", async () => {

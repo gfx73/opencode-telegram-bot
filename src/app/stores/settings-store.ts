@@ -261,16 +261,6 @@ export function setShowAssistantRunFooter(enabled: boolean): void {
   void writeSettingsFile(currentSettings);
 }
 
-// autopilot hook: add Autopilot settings getters/setters (for example showAutopilotJobs) here (M3).
-export function getShowAutopilotJobs(): boolean {
-  return currentSettings.showAutopilotJobs ?? true;
-}
-
-export function setShowAutopilotJobs(enabled: boolean): void {
-  currentSettings.showAutopilotJobs = enabled;
-  void writeSettingsFile(currentSettings);
-}
-
 export function getShowBackgroundSessionNotifications(): boolean {
   return currentSettings.showBackgroundSessionNotifications ?? true;
 }
@@ -447,7 +437,6 @@ function applyInitialSettingsPreset(preset: Record<string, unknown>): void {
     "showAssistantRunFooter",
     "pinnedDashboardEnabled",
     "showBackgroundSessionNotifications",
-    "showAutopilotJobs",
     "showConnectionNotices",
     "responseStreamingMode",
     "sendDiffFileAttachments",
@@ -511,10 +500,6 @@ function applyInitialSettingsPreset(preset: Record<string, unknown>): void {
           if (currentSettings.showBackgroundSessionNotifications === undefined)
             currentSettings.showBackgroundSessionNotifications = value;
           break;
-        case "showAutopilotJobs":
-          if (currentSettings.showAutopilotJobs === undefined)
-            currentSettings.showAutopilotJobs = value;
-          break;
         case "showConnectionNotices":
           if (currentSettings.showConnectionNotices === undefined)
             currentSettings.showConnectionNotices = value;
@@ -550,6 +535,12 @@ export async function loadSettings(): Promise<void> {
 
   if ("serverProcess" in loadedSettings) {
     delete loadedSettings.serverProcess;
+    requiresRewrite = true;
+  }
+
+  const legacySettings = loadedSettings as Record<string, unknown>;
+  if ("showAutopilotJobs" in legacySettings) {
+    delete legacySettings.showAutopilotJobs;
     requiresRewrite = true;
   }
 

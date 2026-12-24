@@ -3,13 +3,16 @@
 This repository (`gfx73/opencode-telegram-bot`) is a public MIT fork of
 [`grinev/opencode-telegram-bot`](https://github.com/grinev/opencode-telegram-bot).
 It pins upstream `v0.31.0` (`3841f74546898cbc2968809b02810dd96f6ccec3`) as its
-baseline and adds Autopilot job journal integration:
+baseline and adds generic Telegram client session features:
 
-- the Python Autopilot local runner owns git/worktree/PR/queue work and writes
-  a durable job journal (`.autopilot/jobs/<id>.json` + `<id>.events.jsonl`);
-- the fork discovers those journals, renders job progress in Telegram, and adds
-  `/jobs`, `/job`, `/ship`, the owner-confirmed `/merge` command, and
-  owner-confirmed session deletion from `/sessions` and `/recent` (M1–M4).
+- optional `sessionUi` session metadata, the unified `/sessions` and `/recent`
+  browser, read-only missing-folder sessions, noninteractive-session
+  suppression, and owner-confirmed session deletion from `/sessions` and
+  `/recent`;
+- Autopilot job monitoring, job journal reading, and job/merge/ship commands
+  were removed: the runner/agent owns task dispatch, worktrees, PRs, and
+  owner-confirmed merges outside the bot (see
+  [Simplified bot scope](#simplified-bot-scope)).
 
 The upstream `LICENSE` is unchanged (MIT, Copyright (c) 2026 Ruslan Grinev).
 See [`NOTICE`](../NOTICE) for provenance and license attribution.
@@ -54,8 +57,8 @@ The bot reads an optional, generic UI hint contract from session metadata:
 
 ## Upstream sync
 
-Keep fork changes additive under `src/autopilot/` and limit edits to upstream
-files to documented `// autopilot hook` points. To sync with upstream:
+Fork changes are limited to the generic session features documented below and
+keep upstream behavior intact. To sync with upstream:
 
 ```bash
 git remote add upstream https://github.com/grinev/opencode-telegram-bot.git
@@ -68,15 +71,11 @@ npm run build && npm run typecheck && npm run lint && npm test
 
 If upstream bumps the baseline, update:
 
-1. `AUTOPILOT_UPSTREAM_BASE_TAG` / `AUTOPILOT_UPSTREAM_BASE_COMMIT` in
-   `src/autopilot/index.ts`;
-2. the provenance in `NOTICE`, this file, `README.md`, and the package metadata
+1. the provenance in `NOTICE`, this file, `README.md`, and the package metadata
    if the fork version baseline changes;
-3. `tests/autopilot/fork-bootstrap.test.ts` expectations.
+2. `tests/autopilot/fork-bootstrap.test.ts` expectations.
 
-Resolve conflicts by keeping `src/autopilot/**` additive and preserving the
-`// autopilot hook` markers. Do not remove the fork release guard or reintroduce
-upstream npm publishing.
+Do not remove the fork release guard or reintroduce upstream npm publishing.
 
 ## Fork release and pinning
 
@@ -146,78 +145,24 @@ CI (`.github/workflows/ci.yml`) runs lint, typecheck, build, and tests on Node
 `22.14`, `24`, and `26` so the fork and native `better-sqlite3` dependency stay
 compatible with the supported runtimes.
 
-## M3a commands and settings
+## Simplified bot scope
 
-- `/jobs [all] [page]` lists up to 10 jobs per page from the job store
-  (`JobStore` scanning/containment/sanitization). It defaults to the currently
-  selected project; if no project is selected it falls back to all allowed
-  project roots (same as `/jobs all`). Rows show phase/status, a short job id,
-  a sanitized/truncated task snippet, elapsed time, and inline `Details` and
-  `Open PR` buttons; pagination/refresh buttons use short callback data.
-- `/job <id>` searches all allowed projects for an exact id or unique id
-  prefix (ambiguous prefixes show project-labelled buttons). It displays
-  sanitized/truncated title, status/phase, elapsed, notify mode, project/path,
-  branch, worktree relative to the project, PR URL, session id, report path
-  relative to the project, last action, and summary/error. Reports are never
-  uploaded.
-- `/ship <task>` forwards the task to the normal prompt pipeline with the
-  `/ship ` prefix preserved for the orchestrator agent; empty input replies
-  with usage. The bot never dispatches a runner itself.
-- `/settings` adds `Autopilot job updates: On/Off` (`showAutopilotJobs`,
-  default on). Turning it off pauses all job-monitor Telegram delivery; a
-  job's own `notify: off` still stays silent when updates are on.
-- `/status` adds `Autopilot jobs: N active` when the integration is enabled
-  (omitted when no roots are configured).
-- `/jobs`, `/job`, `/ship`, and `/merge` are allowed by the interaction guard
-  while the agent is busy with no blocking prompt/interaction active; they do
-  not bypass permission/question interactions.
+The bot is a generic Telegram client for OpenCode. The earlier Autopilot job
+monitoring and merge integrations were removed in full:
 
-## M3b `/merge` command
+- there is no job journal, job store, job renderer, job monitor, merge service,
+  or merge flow module, and no job/merge-specific environment variables are
+  parsed or stored;
+- the `/jobs`, `/job`, `/ship`, and `/merge` commands, their job/merge callback
+  routes, the `/settings` job-updates toggle, and the `/status` active-jobs
+  line are gone;
+- ordinary chat text goes directly to the interactive OpenCode agent;
+  runner/agent tooling handles task dispatch, worktrees, PR creation, and
+  owner-confirmed merges;
+- generic background session notifications, live streaming, session tracking,
+  and `sessionUi.interactive` suppression remain unchanged.
 
-`/merge <target> [--base BRANCH] [--squash] [--no-wait] [--timeout-minutes N] [--poll-seconds S]`
-merges an explicitly owner-requested PR through the project's approved
-`scripts/autopilot-local merge` runner (falling back to
-`python3 -m autopilot_lane.local_runner --repo <projectRoot> merge ...` with the
-wrapper's `PYTHONPATH` rules when no executable wrapper exists).
-
-- **Targets:** PR number (`16` or `#16`), same-repository PR URL, branch name,
-  or detached job id. Targets are validated (non-empty, no newlines/control
-  chars/whitespace, at most 200 chars) and passed as a single argv element;
-  only `--base`, `--squash`, `--no-wait`, `--timeout-minutes`, and
-  `--poll-seconds` are accepted. Unknown flags such as `--admin` or `--force`
-  are rejected. The bot never runs raw GitHub CLI merge commands or network
-  API calls itself.
-- **Project resolution:** uses the currently selected project; a linked git
-  worktree resolves to its main repository root. The resolved root must be
-  under the configured Autopilot project roots (`AUTOPILOT_PROJECT_ROOTS` or
-  `PROJECT_FOLDERS_INCLUDE`), otherwise `/merge` refuses with a clear message.
-- **Confirmation:** enabled by default (`AUTOPILOT_MERGE_CONFIRMATION=true`).
-  `/merge` replies with project name/path, raw target, flags, and a warning
-  that drafts are marked ready, checks are awaited, the merge uses a merge
-  commit and deletes the branch (irreversible), plus inline
-  `✅ Confirm merge` / `✖ Cancel` buttons (`autopilot:merge:confirm:<token>` /
-  `autopilot:merge:cancel:<token>`). Tokens are random UUIDs pending for ~120s
-  and scoped to the owner chat/user; expired, reused, unknown, or foreign-chat
-  tokens are rejected without executing. Only one confirmation is pending per
-  chat/project. With `AUTOPILOT_MERGE_CONFIRMATION=false`, an explicit
-  `/merge <target>` executes directly (still owner-only).
-- **Execution:** `/merge` is unavailable in task/job mode (`AUTOPILOT_TASK_MODE`
-  or `AUTOPILOT_JOB_ID` set), strips both markers from the child environment,
-  and enforces a per-project in-flight lock. A silent progress message is
-  edited with elapsed time every ~10s while checks are awaited; the single
-  final normal notification reports the merge commit/PR URL/runner summary or
-  a sanitized failure/refusal with a hint (for example `gh auth login`,
-  pending/failed checks, fork/base/closed/draft refusals). The child timeout is
-  `AUTOPILOT_MERGE_TIMEOUT_MINUTES * 60 + 60s` and the process tree is killed
-  on timeout/shutdown. `AUTOPILOT_MERGE_POLL_SECONDS` is the default runner poll
-  interval.
-- **Callbacks:** the merge callback handler answers the callback query,
-  validates token/chat/user/expiry/state, removes the inline keyboard, then
-  runs the merge or clears the cancelled confirmation. Callback tokens fit
-  Telegram's 64-byte `callback_data` limit (`autopilot:merge:confirm:<uuid>` is
-  60 bytes).
-
-## M4 session deletion UI
+## Session deletion UI
 
 `/sessions` (including search results) and `/recent` add an explicit `🗑 Delete`
 action beside each session row. This is manual deletion only: there is no new
@@ -229,10 +174,10 @@ slash command and no automatic retention or cleanup.
   Cancel removes the confirmation and leaves the session, selection, and
   original menu untouched.
 - **Callback data:** menu buttons carry a fresh 12-hex menu revision and a row
-  index (`autopilot:sdel:ask:<revision>:<row>`), and confirmation buttons carry
-  a single-use UUID (`autopilot:sdel:ok:<uuid>` / `autopilot:sdel:no:<uuid>`);
-  every payload fits within Telegram's 64-byte `callback_data` limit. Session
-  ids are never placed in callback data.
+  index (`sdel:ask:<revision>:<row>`), and confirmation buttons carry a
+  single-use UUID (`sdel:ok:<uuid>` / `sdel:no:<uuid>`); every payload fits
+  within Telegram's 64-byte `callback_data` limit. Session ids are never placed
+  in callback data.
 - **Stale/state checks:** actions only run while the rendered menu revision is
   still the active `session`/`recent` inline menu or `session-search` results
   state for the same message; old revisions, closed menus, foreign chats/users,
@@ -240,9 +185,8 @@ slash command and no automatic retention or cleanup.
   Missing/already-deleted sessions show a benign localized notice and refresh
   the menu.
 - **Guards:** deletion is refused while a foreground turn is running (the
-  existing busy-blocked reply pointing to `/abort`) and while an active
-  (non-terminal) Autopilot job references that `session_id` in the job store;
-  the localized confirmation text states the permanent deletion risk.
+  existing busy-blocked reply pointing to `/abort`); the localized confirmation
+  text states the permanent deletion risk.
 - **Current session:** deleting the attached idle session performs the `/detach`
   cleanup (detach, clear prompt response mode, mark idle, clear run, reset
   interactions, clear session, reset keyboard context) before deleting. Deleting
@@ -252,11 +196,11 @@ slash command and no automatic retention or cleanup.
   the menu reloads and removes the row, steps to the previous page when the
   current page becomes empty (removing the keyboard at page 0), and shows a
   brief localized success with the session title.
-- **Fork modules/tests:** `src/autopilot/session-delete-service.ts`,
-  `src/autopilot/session-delete-menu.ts`,
-  `src/autopilot/session-delete-callback-handler.ts`, plus
-  `tests/autopilot/session-delete.test.ts` and
-  `tests/autopilot/session-delete-i18n.test.ts`.
+- **Fork modules/tests:** `src/app/services/session-delete-service.ts`,
+  `src/bot/menus/session-delete-menu.ts`,
+  `src/bot/callbacks/session-delete-callback-handler.ts`, plus
+  `tests/bot/callbacks/session-delete-callback-handler.test.ts` and
+  `tests/i18n/session-delete-keys.test.ts`.
 
 ## Unified session browser
 
@@ -304,7 +248,7 @@ helpers are `isReadOnlyDirectory` / `isSessionReadOnly` in
   event subscription, and context refresh, and treats the session as idle.
 - Continuation is blocked with a localized message
   (`readonly.session_blocked`): text and queued prompts, inbox prompts,
-  `/commands` and `/skills` execution, `/ship`, goal actions, manual compaction
+  `/commands` and `/skills` execution, goal actions, manual compaction
   details/confirm, messages revert/fork, permission and question answers, and
   attachment confirmations. Permission/question callbacks inform the user and
   do not call OpenCode; events for a read-only attached session are ignored.
@@ -318,28 +262,3 @@ helpers are `isReadOnlyDirectory` / `isSessionReadOnly` in
 - Global and recent collectors respect limits and explicit folder
   include/exclude filters without hiding missing-folder sessions;
   worktree/project listing may still hide missing project folders.
-
-## M1 hook points
-
-| File | Hook |
-|---|---|
-| `src/config.ts` | Parse `AUTOPILOT_*` env keys (project roots, notify mode, poll/catch-up, merge options, state pruning). |
-| `src/app/bootstrap/app-container.ts` | Expose the Autopilot job monitor/state service and lifecycle. |
-| `src/app/bootstrap/start-bot-app.ts` | Start/stop the job monitor alongside the bot lifecycle and catch-up. |
-| `src/bot/index.ts` | Register Autopilot commands and callback routes. |
-| `src/bot/commands/definitions.ts` | Add fork commands (`jobs`, `job`, `merge`, `ship`) to the central command list. |
-| `src/bot/routers/command-router.ts` | Register Autopilot command handlers. |
-| `src/bot/callbacks/callback-router.ts` | Add Autopilot callback prefixes (`autopilot:merge`, `autopilot:sdel`, jobs). |
-| `src/app/managers/background-session-manager.ts` | Ignore noninteractive (`sessionUi.interactive === false`) sessions to suppress duplicate upstream background notices. |
-| `src/app/stores/settings-store.ts` | Add Autopilot setting getters/setters (for example `showAutopilotJobs`). |
-| `src/bot/menus/settings-menu.ts` | Add the Autopilot job updates toggle to `/settings`. |
-| `src/bot/menus/session-browser-menu.ts` | Shared renderer/deletion rows for `/sessions` and `/recent`; old selection-menu modules delegate to it. |
-| `src/bot/menus/session-selection-menu.ts` | Delegate `/sessions` and search views to the shared browser renderer; keep background open button helpers. |
-| `src/bot/menus/recent-selection-menu.ts` | Delegate `/recent` rendering to the shared browser renderer. |
-| `src/bot/commands/sessions-command.ts` | Bind the rendered session delete revision to inline menu metadata. |
-| `src/bot/callbacks/session-callback-handler.ts` | Bind delete revisions for paginated `/sessions` and search result menus. |
-| `src/bot/commands/recent-command.ts` | Bind the rendered recent delete revision to inline menu metadata. |
-
-The M0 scaffold itself lives in `src/autopilot/index.ts` and
-`src/autopilot/README.md`; its smoke test is
-`tests/autopilot/fork-bootstrap.test.ts`.

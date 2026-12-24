@@ -219,7 +219,6 @@ class BackgroundSessionTracker {
   }
 
   private shouldIgnoreSession(sessionId: string): boolean {
-    // autopilot hook: ignore noninteractive sessions here.
     return (
       this.childSessionIds.has(sessionId) ||
       isScheduledTaskSessionIgnored(sessionId) ||

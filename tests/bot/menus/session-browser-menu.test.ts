@@ -98,7 +98,7 @@ describe("bot/menus/session-browser-menu", () => {
     expect(all[3]?.text).toContain("#child");
     expect(all.some((button) => button.callback_data === "session:page:0")).toBe(true);
     expect(all.some((button) => button.callback_data === "session:page:2")).toBe(true);
-    expect(all.some((button) => button.callback_data?.startsWith("autopilot:sdel:ask:"))).toBe(
+    expect(all.some((button) => button.callback_data?.startsWith("sdel:ask:"))).toBe(
       true,
     );
   });
@@ -207,7 +207,7 @@ describe("bot/menus/session-browser-menu", () => {
     expect(all[2]?.text).toContain("#work #orphan");
     expect(all.some((button) => button.callback_data === "session:page:0")).toBe(true);
     expect(all.some((button) => button.callback_data === "session:page:2")).toBe(true);
-    expect(all.some((button) => button.callback_data?.startsWith("autopilot:sdel:ask:"))).toBe(
+    expect(all.some((button) => button.callback_data?.startsWith("sdel:ask:"))).toBe(
       true,
     );
   });
