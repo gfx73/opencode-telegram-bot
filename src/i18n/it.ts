@@ -114,7 +114,7 @@ export const it: I18nDictionary = {
     "⚠️ La sessione attiva non corrisponde al progetto selezionato, quindi è stata reimpostata. Usa /sessions per sceglierne una o /new per crearne una nuova.",
   "bot.prompt_send_error": "Invio della richiesta a OpenCode non riuscito.",
   "bot.project_folder_missing":
-    "🚫 La cartella del progetto non esiste più: {path}. Scegli un altro progetto in /projects.",
+    "🚫 La cartella del progetto non esiste più: {path}. Apri /projects per passare a un altro progetto.",
   "bot.project_folder_missing_worktree":
     "🚫 La cartella del progetto non esiste più: {path}. Scegli un altro worktree in /worktree.",
   "bot.session_error": "🔴 OpenCode ha restituito un errore: {message}",
@@ -236,8 +236,10 @@ export const it: I18nDictionary = {
   "sessions.empty_filtered": "📭 Nessuna sessione trovata.\n\nScegli un altro progetto in /projects.",
   "sessions.select": "Seleziona una sessione:",
   "sessions.read_only_badge": "sola lettura",
+  "sessions.browser.task": "attività",
+  "sessions.browser.legend": "Le righe chat aprono le chat; ↳ {task} è un'attività sotto la chat sopra; [{task}] è un'attività autonoma.",
   "readonly.session_blocked":
-    "🔒 Questa sessione è di sola lettura perché la sua cartella non esiste più; la cronologia è visibile, ma la continuazione è disabilitata.",
+    "🔒 Questa sessione è di sola lettura perché la sua cartella non esiste più; la cronologia è visibile, ma la continuazione è disabilitata. Passa a un altro progetto in /projects.",
   "sessions.select_page": "Seleziona una sessione (pagina {page}):",
   "sessions.fetch_error":
     "🔴 Il server OpenCode non è disponibile o si è verificato un errore durante il caricamento delle sessioni.",
@@ -863,6 +865,8 @@ export const it: I18nDictionary = {
   "goal.reason.none_set": "Nessun obiettivo impostato.",
   "goal.reason.objective_limit": "Il testo di un obiettivo è limitato a {limit} caratteri (ricevuti: {count}).",
   "sessions.delete.button": "🗑 Elimina",
+  "sessions.delete.menu_button": "🗑 Elimina sessione",
+  "sessions.delete.picker_title": "🗑 Scegli una sessione da eliminare:",
   "sessions.delete.confirm.text": "⚠️ Eliminare la sessione \"{title}\"?\n\nQuesta sessione e tutta la sua cronologia verranno eliminate definitivamente. L'operazione non può essere annullata.",
   "sessions.delete.confirm.button": "🗑 Elimina definitivamente",
   "sessions.delete.success": "🗑 Sessione eliminata: {title}",

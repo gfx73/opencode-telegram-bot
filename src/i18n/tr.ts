@@ -110,7 +110,7 @@ export const tr: I18nDictionary = {
     "⚠️ Etkin oturum seçili projeyle eşleşmediği için sıfırlandı. Birini seçmek için /sessions veya yeni oturum oluşturmak için /new kullanın.",
   "bot.prompt_send_error": "İstek OpenCode'a gönderilemedi.",
   "bot.project_folder_missing":
-    "🚫 Proje klasörü artık mevcut değil: {path}. /projects üzerinden başka bir proje seçin.",
+    "🚫 Proje klasörü artık mevcut değil: {path}. Başka bir projeye geçmek için /projects'ı açın.",
   "bot.project_folder_missing_worktree":
     "🚫 Proje klasörü artık mevcut değil: {path}. /worktree üzerinden başka bir worktree seçin.",
   "bot.session_error": "🔴 OpenCode bir hata döndürdü: {message}",
@@ -229,8 +229,10 @@ export const tr: I18nDictionary = {
   "sessions.empty_filtered": "📭 Oturum bulunamadı.\n\n/projects ile başka bir proje seçin.",
   "sessions.select": "Bir oturum seçin:",
   "sessions.read_only_badge": "salt okunur",
+  "sessions.browser.task": "görev",
+  "sessions.browser.legend": "Sohbet satırları sohbetleri açar; ↳ {task} yukarıdaki sohbetin altındaki görevdir; [{task}] bağımsız bir görevdir.",
   "readonly.session_blocked":
-    "🔒 Bu oturum salt okunur çünkü klasörü artık mevcut değil; geçmiş görüntülenebilir ancak devam etme devre dışı.",
+    "🔒 Bu oturum salt okunur çünkü klasörü artık mevcut değil; geçmiş görüntülenebilir ancak devam etme devre dışı. /projects üzerinden başka bir projeye geçin.",
   "sessions.select_page": "Bir oturum seçin (sayfa {page}):",
   "sessions.fetch_error":
     "🔴 OpenCode Sunucusu kullanılamıyor veya oturumlar yüklenirken bir hata oluştu.",
@@ -856,6 +858,8 @@ export const tr: I18nDictionary = {
   "goal.reason.none_set": "Hedef belirlenmedi.",
   "goal.reason.objective_limit": "Hedef metni en fazla {limit} karakter olabilir (alınan: {count}).",
   "sessions.delete.button": "🗑 Sil",
+  "sessions.delete.menu_button": "🗑 Oturumu sil",
+  "sessions.delete.picker_title": "🗑 Silinecek oturumu seçin:",
   "sessions.delete.confirm.text": "⚠️ \"{title}\" oturumu silinsin mi?\n\nBu oturum ve tüm geçmişi kalıcı olarak silinecek. Bu işlem geri alınamaz.",
   "sessions.delete.confirm.button": "🗑 Kalıcı olarak sil",
   "sessions.delete.success": "🗑 Oturum silindi: {title}",

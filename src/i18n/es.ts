@@ -113,7 +113,7 @@ export const es: I18nDictionary = {
     "⚠️ La sesión activa no coincide con el proyecto seleccionado, así que se reinició. Usa /sessions para elegir una o /new para crear una nueva.",
   "bot.prompt_send_error": "No se pudo enviar la solicitud a OpenCode.",
   "bot.project_folder_missing":
-    "🚫 La carpeta del proyecto ya no existe: {path}. Elige otro proyecto en /projects.",
+    "🚫 La carpeta del proyecto ya no existe: {path}. Abre /projects para cambiar a otro proyecto.",
   "bot.project_folder_missing_worktree":
     "🚫 La carpeta del proyecto ya no existe: {path}. Elige otro worktree en /worktree.",
   "bot.session_error": "🔴 OpenCode devolvió un error: {message}",
@@ -237,8 +237,10 @@ export const es: I18nDictionary = {
   "sessions.empty_filtered": "📭 No se encontraron sesiones.\n\nElige otro proyecto en /projects.",
   "sessions.select": "Selecciona una sesión:",
   "sessions.read_only_badge": "solo lectura",
+  "sessions.browser.task": "tarea",
+  "sessions.browser.legend": "Las filas de chat abren chats; ↳ {task} es una tarea bajo el chat de arriba; [{task}] es una tarea independiente.",
   "readonly.session_blocked":
-    "🔒 Esta sesión es de solo lectura porque su carpeta ya no existe; el historial es visible, pero continuar está deshabilitado.",
+    "🔒 Esta sesión es de solo lectura porque su carpeta ya no existe; el historial es visible, pero continuar está deshabilitado. Cambia a otro proyecto en /projects.",
   "sessions.select_page": "Selecciona una sesión (página {page}):",
   "sessions.fetch_error":
     "🔴 OpenCode Server no está disponible u ocurrió un error al cargar las sesiones.",
@@ -881,6 +883,8 @@ export const es: I18nDictionary = {
   "goal.reason.none_set": "No hay ningún objetivo establecido.",
   "goal.reason.objective_limit": "El texto del objetivo está limitado a {limit} caracteres (recibidos: {count}).",
   "sessions.delete.button": "🗑 Eliminar",
+  "sessions.delete.menu_button": "🗑 Eliminar sesión",
+  "sessions.delete.picker_title": "🗑 Elige una sesión para eliminar:",
   "sessions.delete.confirm.text": "⚠️ ¿Eliminar la sesión «{title}»?\n\nEsta sesión y todo su historial se eliminarán permanentemente. Esta acción no se puede deshacer.",
   "sessions.delete.confirm.button": "🗑 Eliminar permanentemente",
   "sessions.delete.success": "🗑 Sesión eliminada: {title}",

@@ -2,13 +2,8 @@
  * Rendered session/recent menu deletion rows. Each menu render gets a fresh
  * revision so old buttons cannot act on a newer page or filtered list.
  */
-import type { InlineKeyboard } from "grammy";
-import { t } from "../../i18n/index.js";
 import { newInlineRowRevision } from "./inline-row-revision.js";
-import {
-  sessionDeleteAskCallbackData,
-  type SessionDeleteMenuKind,
-} from "../../app/services/session-delete-service.js";
+import type { SessionDeleteMenuKind } from "../../app/services/session-delete-service.js";
 
 export interface SessionDeleteMenuRow {
   sessionId: string;
@@ -27,6 +22,9 @@ export interface SessionDeleteMenuEntry {
   kind: SessionDeleteMenuKind;
   rows: SessionDeleteMenuRow[];
   refresh: SessionDeleteMenuRefresh;
+  /** The currently open delete picker message for this menu revision, if any. */
+  pickerMessageId?: number | undefined;
+  pickerChatId?: number | undefined;
 }
 
 const sessionDeleteMenus = new Map<string, SessionDeleteMenuEntry>();
@@ -72,11 +70,16 @@ export function resetSessionDeleteMenusForTests(): void {
   sessionDeleteMenus.clear();
 }
 
-/** Append the delete button beside a session row, keeping callback data short. */
-export function appendSessionDeleteButton(
-  keyboard: InlineKeyboard,
-  revision: string,
-  index: number,
+export function setSessionDeletePicker(
+  entry: SessionDeleteMenuEntry,
+  chatId: number,
+  messageId: number,
 ): void {
-  keyboard.text(t("sessions.delete.button"), sessionDeleteAskCallbackData(revision, index));
+  entry.pickerChatId = chatId;
+  entry.pickerMessageId = messageId;
+}
+
+export function clearSessionDeletePicker(entry: SessionDeleteMenuEntry): void {
+  entry.pickerChatId = undefined;
+  entry.pickerMessageId = undefined;
 }

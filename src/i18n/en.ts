@@ -101,7 +101,7 @@ export const en = {
     "⚠️ Active session does not match the selected project, so it was reset. Use /sessions to pick one or /new to create a new session.",
   "bot.prompt_send_error": "Failed to send request to OpenCode.",
   "bot.project_folder_missing":
-    "🚫 The project folder no longer exists: {path}. Choose another project in /projects.",
+    "🚫 The project folder no longer exists: {path}. Open /projects to switch to another project.",
   "bot.project_folder_missing_worktree":
     "🚫 The project folder no longer exists: {path}. Choose another worktree in /worktree.",
   "bot.session_error": "🔴 OpenCode returned an error: {message}",
@@ -225,8 +225,10 @@ export const en = {
   "sessions.empty_filtered": "📭 No sessions found.\n\nChoose another project in /projects.",
   "sessions.select": "Select a session:",
   "sessions.read_only_badge": "read-only",
+  "sessions.browser.task": "task",
+  "sessions.browser.legend": "Chat rows open chats; ↳ {task} is a task under the chat above; [{task}] is a standalone task.",
   "readonly.session_blocked":
-    "🔒 This session is read-only because its folder no longer exists; history is viewable but continuing is disabled.",
+    "🔒 This session is read-only because its folder no longer exists; history is viewable, but continuing is disabled. Switch to another project in /projects.",
   "sessions.current_marker": "(current)",
   "sessions.search.button": "🔍 Search",
   "sessions.search.prompt": "🔍 Enter session title or id:",
@@ -855,6 +857,8 @@ export const en = {
   "local_command.failed": "Command failed with exit code {exitCode}: {stderr}",
   "local_command.timeout": "The command timed out.",
   "sessions.delete.button": "🗑 Delete",
+  "sessions.delete.menu_button": "🗑 Delete session",
+  "sessions.delete.picker_title": "🗑 Choose a session to delete:",
   "sessions.delete.confirm.text": "⚠️ Delete session \"{title}\"?\n\nThis session and all of its history will be permanently deleted. This cannot be undone.",
   "sessions.delete.confirm.button": "🗑 Delete permanently",
   "sessions.delete.success": "🗑 Deleted session: {title}",

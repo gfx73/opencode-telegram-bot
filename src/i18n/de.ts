@@ -113,7 +113,7 @@ export const de: I18nDictionary = {
     "⚠️ Die aktive Sitzung passt nicht zum ausgewählten Projekt und wurde daher zurückgesetzt. Nutze /sessions zur Auswahl oder /new, um eine neue Sitzung zu erstellen.",
   "bot.prompt_send_error": "Anfrage konnte nicht an OpenCode gesendet werden.",
   "bot.project_folder_missing":
-    "🚫 Der Projektordner existiert nicht mehr: {path}. Wähle ein anderes Projekt mit /projects.",
+    "🚫 Der Projektordner existiert nicht mehr: {path}. Öffne /projects, um zu einem anderen Projekt zu wechseln.",
   "bot.project_folder_missing_worktree":
     "🚫 Der Projektordner existiert nicht mehr: {path}. Wähle einen anderen Worktree mit /worktree.",
   "bot.session_error": "🔴 OpenCode meldete einen Fehler: {message}",
@@ -237,8 +237,10 @@ export const de: I18nDictionary = {
   "sessions.empty_filtered": "📭 Keine Sitzungen gefunden.\n\nWähle unter /projects ein anderes Projekt.",
   "sessions.select": "Sitzung auswählen:",
   "sessions.read_only_badge": "schreibgeschützt",
+  "sessions.browser.task": "Aufgabe",
+  "sessions.browser.legend": "Chat-Zeilen öffnen Chats; ↳ {task} ist eine Aufgabe unter dem Chat darüber; [{task}] ist eine eigenständige Aufgabe.",
   "readonly.session_blocked":
-    "🔒 Diese Sitzung ist schreibgeschützt, weil ihr Ordner nicht mehr existiert; der Verlauf ist sichtbar, aber fortsetzen ist deaktiviert.",
+    "🔒 Diese Sitzung ist schreibgeschützt, weil ihr Ordner nicht mehr existiert; der Verlauf ist sichtbar, aber fortsetzen ist deaktiviert. Wechsle in /projects zu einem anderen Projekt.",
   "sessions.select_page": "Sitzung auswählen (Seite {page}):",
   "sessions.fetch_error":
     "🔴 OpenCode-Server ist nicht verfügbar oder beim Laden der Sitzungen ist ein Fehler aufgetreten.",
@@ -882,6 +884,8 @@ export const de: I18nDictionary = {
   "goal.reason.none_set": "Kein Ziel festgelegt.",
   "goal.reason.objective_limit": "Ein Zieltext ist auf {limit} Zeichen begrenzt (erhalten: {count}).",
   "sessions.delete.button": "🗑 Löschen",
+  "sessions.delete.menu_button": "🗑 Sitzung löschen",
+  "sessions.delete.picker_title": "🗑 Wähle eine Sitzung zum Löschen:",
   "sessions.delete.confirm.text": "⚠️ Sitzung „{title}“ löschen?\n\nDiese Sitzung und ihr gesamter Verlauf werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
   "sessions.delete.confirm.button": "🗑 Endgültig löschen",
   "sessions.delete.success": "🗑 Sitzung gelöscht: {title}",

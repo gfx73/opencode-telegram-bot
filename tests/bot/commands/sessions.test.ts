@@ -8,6 +8,10 @@ import {
 } from "../../../src/bot/callbacks/session-callback-handler.js";
 import { sessionsCommand } from "../../../src/bot/commands/sessions-command.js";
 import { buildBackgroundSessionOpenKeyboard } from "../../../src/bot/menus/session-selection-menu.js";
+import {
+  SESSION_BROWSER_STATUS_GLYPHS,
+  formatSessionBrowserLegend,
+} from "../../../src/bot/menus/session-browser-menu.js";
 import { t } from "../../../src/i18n/index.js";
 import { config } from "../../../src/config.js";
 import { handleSearchCancel } from "../../../src/bot/callbacks/search-interaction.js";
@@ -320,7 +324,9 @@ describe("bot/commands/sessions", () => {
     expect(keyboardRows[1]?.[0]?.callback_data).toBe("session:session-1");
     expect(keyboardRows[10]?.[0]?.callback_data).toBe("session:session-10");
     expect(keyboardRows[11]?.[0]?.callback_data).toBe("session:page:1");
-    expect(keyboardRows[12]?.[0]?.callback_data).toBe("inline:cancel:session");
+    expect(keyboardRows[12]?.[0]?.callback_data).toMatch(/^sdel:pick:[0-9a-f]{12}$/);
+    expect(keyboardRows[12]?.[0]?.text).toBe(t("sessions.delete.menu_button"));
+    expect(keyboardRows[13]?.[0]?.callback_data).toBe("inline:cancel:session");
   });
 
   it("searches all root sessions by title or id and paginates results", async () => {
@@ -351,12 +357,14 @@ describe("bot/commands/sessions", () => {
     } as unknown as Context;
     await handleSessionSearchTextInput(text, createDeps());
     expect(mocked.sessionListMock).toHaveBeenCalledWith({ project: "project-1", roots: true });
-    expect(text.reply).toHaveBeenCalledWith(t("sessions.search.results", { query: " SESSION " }));
+    expect(text.reply).toHaveBeenCalledWith(
+      `${t("sessions.search.results", { query: " SESSION " })}\n\n${formatSessionBrowserLegend()}`,
+    );
     expect(text.api.editMessageReplyMarkup).toHaveBeenCalledWith(111, 457);
     const page = createCallbackContext("session:search:page:1", 456);
     await handleSessionSearchCallback(page, createDeps());
     await vi.waitFor(() => expect(page.editMessageText).toHaveBeenCalledWith(
-      t("sessions.search.results_page", { query: " SESSION ", page: 2 }),
+      `${t("sessions.search.results_page", { query: " SESSION ", page: 2 })}\n\n${formatSessionBrowserLegend()}`,
       expect.anything(),
     ));
     const again = createCallbackContext("session:search:again", 456);
@@ -373,10 +381,14 @@ describe("bot/commands/sessions", () => {
     await sessionsCommand(ctx as never, createDeps());
 
     const rows = getKeyboardButtons(ctx);
-    expect(rows[1]?.[0]?.text).toContain(`1. Session 1 (`);
-    expect(rows[2]?.[0]?.text?.startsWith(`2. ${t("sessions.current_marker")} Session 2 (`)).toBe(
-      true,
+    expect(rows[1]?.[0]?.text).toContain(
+      `1. ${SESSION_BROWSER_STATUS_GLYPHS.idle} Session 1 (`,
     );
+    expect(
+      rows[2]?.[0]?.text?.startsWith(
+        `2. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("sessions.current_marker")} Session 2 (`,
+      ),
+    ).toBe(true);
   });
 
   it("marks the attached session on a later page of search results", async () => {
@@ -404,7 +416,7 @@ describe("bot/commands/sessions", () => {
     };
     expect(
       pageOptions.reply_markup.inline_keyboard[1]?.[0]?.text?.startsWith(
-        `12. ${t("sessions.current_marker")} Session 12 (`,
+        `12. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("sessions.current_marker")} Session 12 (`,
       ),
     ).toBe(true);
     expect(pageOptions.reply_markup.inline_keyboard[1]?.[0]?.callback_data).toMatch(
@@ -518,7 +530,7 @@ describe("bot/commands/sessions", () => {
     ).toEqual([
       "session:search",
       "session:session-12",
-      expect.stringMatching(/^sdel:ask:[0-9a-f]{12}:0$/),
+      expect.stringMatching(/^sdel:pick:[0-9a-f]{12}$/),
       "inline:cancel:session",
     ]);
   });
@@ -557,7 +569,7 @@ describe("bot/commands/sessions", () => {
     expect(getKeyboardButtons(command).flat().map((button) => button.callback_data)).toEqual([
       "session:search",
       "session:session-1",
-      expect.stringMatching(/^sdel:ask:[0-9a-f]{12}:0$/),
+      expect.stringMatching(/^sdel:pick:[0-9a-f]{12}$/),
       "inline:cancel:session",
     ]);
     if (search) {
@@ -745,7 +757,11 @@ describe("bot/commands/sessions", () => {
     await sessionsCommand(ctx as never, createDeps());
 
     const label = getKeyboardButtons(ctx)[1]?.[0]?.text;
-    expect(label).toMatch(new RegExp(`^1\\. ${t("pinned.default_session_title")} \\(`));
+    expect(label).toMatch(
+      new RegExp(
+        `^1\\. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("pinned.default_session_title")} \\(`,
+      ),
+    );
   });
 
   it("confirms the selection of an unnamed session as a new session and keeps its title empty", async () => {
@@ -890,9 +906,12 @@ describe("bot/commands/sessions", () => {
     expect(rows[0]?.[0]).toMatchObject({ callback_data: "recent:0" });
     expect(rows[0]?.[0]?.text).toContain("Chat root");
     expect(rows[1]?.[0]).toMatchObject({ callback_data: "recent:1" });
-    expect(rows[1]?.[0]?.text).toContain("↳");
+    expect(rows[1]?.[0]?.text).toContain(`↳ ${t("sessions.browser.task")}`);
     expect(rows[1]?.[0]?.text).toContain("#queue");
-    expect(rows[1]?.[1]?.callback_data).toMatch(/^sdel:ask:/);
+    expect(rows[1]).toHaveLength(1);
+    expect(
+      rows.flat().filter((button) => button.callback_data?.startsWith("sdel:pick:")),
+    ).toHaveLength(1);
     const metadata = container.interactionManager.getSnapshot()?.metadata;
     expect(metadata).toMatchObject({
       menuKind: "recent",
@@ -937,12 +956,14 @@ describe("bot/commands/sessions", () => {
       (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
     ) as [string, { reply_markup: { inline_keyboard: Array<Array<{ callback_data?: string }>> } }];
 
-    expect(text).toBe(t("sessions.select_page", { page: 2 }));
+    expect(text).toContain(t("sessions.select_page", { page: 2 }));
+    expect(text).toContain(formatSessionBrowserLegend());
     const inlineRows = options.reply_markup.inline_keyboard;
     expect(inlineRows[1]?.[0]?.callback_data).toBe("session:session-11");
     expect(inlineRows[2]?.[0]?.callback_data).toBe("session:session-12");
     expect(inlineRows[3]?.[0]?.callback_data).toBe("session:page:0");
-    expect(inlineRows[4]?.[0]?.callback_data).toBe("inline:cancel:session");
+    expect(inlineRows[4]?.[0]?.callback_data).toMatch(/^sdel:pick:[0-9a-f]{12}$/);
+    expect(inlineRows[5]?.[0]?.callback_data).toBe("inline:cancel:session");
   });
 
   it("returns page-empty callback message when requested page has no sessions", async () => {
@@ -1455,7 +1476,7 @@ describe("bot/commands/sessions", () => {
 
     await handleSessionSelect(createCallbackContext("session:session-1", 456), createDeps());
 
-    expect(mocked.applySessionSettingsMock).toHaveBeenCalledWith(session);
+    expect(mocked.applySessionSettingsMock).toHaveBeenCalledWith(session, { readOnly: false });
     expect(defined(mocked.applySessionSettingsMock.mock.invocationCallOrder[0])).toBeLessThan(
       defined(mocked.attachToSessionMock.mock.invocationCallOrder[0]),
     );
@@ -1537,7 +1558,7 @@ describe("bot/commands/sessions", () => {
     );
 
     expect(handled).toBe(true);
-    expect(mocked.applySessionSettingsMock).toHaveBeenCalledWith(session);
+    expect(mocked.applySessionSettingsMock).toHaveBeenCalledWith(session, { readOnly: false });
   });
 
   it("blocks session selection callback while foreground session is busy", async () => {

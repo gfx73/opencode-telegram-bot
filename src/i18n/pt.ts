@@ -112,7 +112,7 @@ export const pt: I18nDictionary = {
     "⚠️ A sessão ativa não corresponde ao projeto selecionado, então ela foi redefinida. Use /sessions para escolher uma ou /new para criar uma nova sessão.",
   "bot.prompt_send_error": "Não foi possível enviar a solicitação ao OpenCode.",
   "bot.project_folder_missing":
-    "🚫 A pasta do projeto não existe mais: {path}. Escolha outro projeto em /projects.",
+    "🚫 A pasta do projeto não existe mais: {path}. Abra /projects para mudar para outro projeto.",
   "bot.project_folder_missing_worktree":
     "🚫 A pasta do projeto não existe mais: {path}. Escolha outro worktree em /worktree.",
   "bot.session_error": "🔴 O OpenCode retornou um erro: {message}",
@@ -237,8 +237,10 @@ export const pt: I18nDictionary = {
   "sessions.empty_filtered": "📭 Nenhuma sessão encontrada.\n\nEscolha outro projeto em /projects.",
   "sessions.select": "Selecione uma sessão:",
   "sessions.read_only_badge": "somente leitura",
+  "sessions.browser.task": "tarefa",
+  "sessions.browser.legend": "As linhas de chat abrem chats; ↳ {task} é uma tarefa sob o chat acima; [{task}] é uma tarefa independente.",
   "readonly.session_blocked":
-    "🔒 Esta sessão é somente leitura porque a pasta não existe mais; o histórico é visível, mas continuar está desativado.",
+    "🔒 Esta sessão é somente leitura porque a pasta não existe mais; o histórico é visível, mas continuar está desativado. Mude para outro projeto em /projects.",
   "sessions.select_page": "Selecione uma sessão (página {page}):",
   "sessions.fetch_error":
     "🔴 O OpenCode Server está indisponível ou ocorreu um erro ao carregar as sessões.",
@@ -878,6 +880,8 @@ export const pt: I18nDictionary = {
   "goal.reason.none_set": "Nenhum objetivo definido.",
   "goal.reason.objective_limit": "O texto de um objetivo é limitado a {limit} caracteres (recebidos: {count}).",
   "sessions.delete.button": "🗑 Excluir",
+  "sessions.delete.menu_button": "🗑 Excluir sessão",
+  "sessions.delete.picker_title": "🗑 Escolha uma sessão para excluir:",
   "sessions.delete.confirm.text": "⚠️ Excluir a sessão \"{title}\"?\n\nEsta sessão e todo o seu histórico serão excluídos permanentemente. Esta ação não pode ser desfeita.",
   "sessions.delete.confirm.button": "🗑 Excluir permanentemente",
   "sessions.delete.success": "🗑 Sessão excluída: {title}",

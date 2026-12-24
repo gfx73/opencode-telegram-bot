@@ -32,6 +32,8 @@ const LOCALES: Record<string, I18nDictionary> = {
 
 const SESSION_DELETE_KEYS: I18nKey[] = [
   "sessions.delete.button",
+  "sessions.delete.menu_button",
+  "sessions.delete.picker_title",
   "sessions.delete.confirm.text",
   "sessions.delete.confirm.button",
   "sessions.delete.success",

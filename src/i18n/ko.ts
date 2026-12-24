@@ -119,7 +119,7 @@ export const ko: I18nDictionary = {
     "⚠️ 활성 세션이 선택한 프로젝트와 일치하지 않아 초기화되었습니다. /sessions에서 세션을 선택하거나 /new로 새 세션을 만들어 주세요.",
   "bot.prompt_send_error": "OpenCode에 요청을 보내지 못했습니다.",
   "bot.project_folder_missing":
-    "🚫 프로젝트 폴더가 더 이상 존재하지 않습니다: {path}. /projects에서 다른 프로젝트를 선택하세요.",
+    "🚫 프로젝트 폴더가 더 이상 존재하지 않습니다: {path}. /projects를 열어 다른 프로젝트로 전환하세요.",
   "bot.project_folder_missing_worktree":
     "🚫 프로젝트 폴더가 더 이상 존재하지 않습니다: {path}. /worktree에서 다른 worktree를 선택하세요.",
   "bot.session_error": "🔴 OpenCode 오류가 발생했습니다: {message}",
@@ -236,8 +236,10 @@ export const ko: I18nDictionary = {
   "sessions.empty_filtered": "📭 세션이 없습니다.\n\n/projects에서 다른 프로젝트를 선택하세요.",
   "sessions.select": "세션을 선택하세요:",
   "sessions.read_only_badge": "읽기 전용",
+  "sessions.browser.task": "작업",
+  "sessions.browser.legend": "채팅 행은 채팅을 엽니다. ↳ {task}는 위 채팅의 작업이고, [{task}]는 독립 작업입니다.",
   "readonly.session_blocked":
-    "🔒 이 세션의 폴더가 더 이상 존재하지 않아 읽기 전용입니다. 기록은 볼 수 있지만 계속할 수는 없습니다.",
+    "🔒 이 세션의 폴더가 더 이상 존재하지 않아 읽기 전용입니다. 기록은 볼 수 있지만 계속할 수는 없습니다. /projects에서 다른 프로젝트로 전환하세요.",
   "sessions.select_page": "세션을 선택하세요 ({page} 페이지):",
   "sessions.fetch_error":
     "🔴 OpenCode 서버에 연결할 수 없거나 세션을 불러오는 중 오류가 발생했습니다.",
@@ -861,6 +863,8 @@ export const ko: I18nDictionary = {
   "goal.reason.none_set": "설정된 목표가 없습니다.",
   "goal.reason.objective_limit": "목표 설명은 {limit}자까지 입력할 수 있습니다 (입력: {count}자).",
   "sessions.delete.button": "🗑 삭제",
+  "sessions.delete.menu_button": "🗑 세션 삭제",
+  "sessions.delete.picker_title": "🗑 삭제할 세션을 선택하세요:",
   "sessions.delete.confirm.text": "⚠️ 세션 \"{title}\"을(를) 삭제할까요?\n\n이 세션과 모든 기록이 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "sessions.delete.confirm.button": "🗑 영구 삭제",
   "sessions.delete.success": "🗑 세션 삭제됨: {title}",

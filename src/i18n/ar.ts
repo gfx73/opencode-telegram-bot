@@ -113,7 +113,7 @@ export const ar: I18nDictionary = {
     "⚠️ الجلسة النشطة مرتبطة بمشروع مختلف، لذلك تمت إعادة ضبطها. استخدم /sessions لاختيار جلسة أو /new لبدء جلسة جديدة.",
   "bot.prompt_send_error": "تعذر إرسال الطلب إلى OpenCode.",
   "bot.project_folder_missing":
-    "🚫 لم يعد مجلد المشروع موجودًا: {path}. اختر مشروعًا آخر من /projects.",
+    "🚫 لم يعد مجلد المشروع موجودًا: {path}. افتح /projects للانتقال إلى مشروع آخر.",
   "bot.project_folder_missing_worktree":
     "🚫 لم يعد مجلد المشروع موجودًا: {path}. اختر worktree آخر من /worktree.",
   "bot.session_error": "🔴 أعاد OpenCode الخطأ التالي: {message}",
@@ -228,8 +228,10 @@ export const ar: I18nDictionary = {
   "sessions.empty_filtered": "📭 لا توجد جلسات لهذا المشروع.\n\nاختر مشروعًا آخر عبر /projects.",
   "sessions.select": "اختر جلسة:",
   "sessions.read_only_badge": "للقراءة فقط",
+  "sessions.browser.task": "مهمة",
+  "sessions.browser.legend": "صفوف المحادثات تفتح المحادثات؛ ↳ {task} مهمة تحت المحادثة أعلاه؛ [{task}] مهمة مستقلة.",
   "readonly.session_blocked":
-    "🔒 هذه الجلسة للقراءة فقط لأن مجلدها لم يعد موجودًا؛ يمكن عرض السجل لكن المتابعة معطلة.",
+    "🔒 هذه الجلسة للقراءة فقط لأن مجلدها لم يعد موجودًا؛ يمكن عرض السجل لكن المتابعة معطلة. انتقل إلى مشروع آخر في /projects.",
   "sessions.select_page": "اختر جلسة (الصفحة {page}):",
   "sessions.fetch_error": "🔴 تعذر تحميل الجلسات. تأكد من أن خادم OpenCode يعمل ثم حاول مرة أخرى.",
   "sessions.select_project_first": "🔴 حدد مشروعًا أولًا باستخدام /projects.",
@@ -833,6 +835,8 @@ export const ar: I18nDictionary = {
   "goal.reason.none_set": "لم يتم تعيين هدف.",
   "goal.reason.objective_limit": "الحد الأقصى لوصف الهدف هو {limit} حرفًا (المُدخل: {count}).",
   "sessions.delete.button": "🗑 حذف",
+  "sessions.delete.menu_button": "🗑 حذف الجلسة",
+  "sessions.delete.picker_title": "🗑 اختر جلسة لحذفها:",
   "sessions.delete.confirm.text": "⚠️ حذف الجلسة \"{title}\"؟\n\nسيتم حذف هذه الجلسة وكل سجلها نهائيًا. لا يمكن التراجع عن هذا الإجراء.",
   "sessions.delete.confirm.button": "🗑 حذف نهائي",
   "sessions.delete.success": "🗑 تم حذف الجلسة: {title}",

@@ -1,5 +1,29 @@
 # Journal
 
+## 2026-12-24 — Fix session browser UX, missing-folder detection, and task settings leak
+
+- Reworked the shared `/sessions`/`/recent`/search browser: rows are single
+  full-width buttons with the status glyph first, explicit `↳ task`/`[task]`
+  markers, the read-only badge before the title, tags, and date/project info;
+  menu text carries status and row legends. Removed per-row delete buttons in
+  favor of one `🗑 Delete session` entry that opens a separate full-width
+  picker (`sdel:pick` / `sdel:close`) while keeping the existing owner-confirmed
+  `sdel:ask`/`sdel:ok`/`sdel:no` revision and token checks, stale-picker
+  rejection, and refresh behavior.
+- Fixed missing-folder detection for real OpenCode V2 responses: `fs.list` on a
+  deleted folder returns HTTP 404 `FileNotFoundError`, which the V2 adapter
+  exposes as a plain V1-shaped `{ name: "NotFoundError" }` error (legacy 500
+  `ClientError` still recognized), so `/new`, prompts, commands, skills, goals,
+  and attachments are blocked and missing-folder/read-only notices point to
+  `/projects` in all 14 locales. Added tests covering the actual adapter error
+  shape and confirmed detection against the live OpenCode V2 server response.
+- Stopped `applySessionSettings` from writing agent/model from cached
+  noninteractive task sessions (`sessionUi.interactive === false`) or read-only
+  missing-folder sessions into chat settings; ordinary interactive sessions
+  still adopt their agent/model and return to interactive/project defaults.
+- Updated `docs/fork.md`, `README.md`, `PRODUCT.md`, tests, and all locale
+  files; verified with typecheck, lint, full tests, and build.
+
 ## 2026-12-24 — Final cleanup: remove Autopilot job/merge/ship integration (task B5)
 
 - Removed the `src/autopilot/` job journal, store, renderer, monitor, merge

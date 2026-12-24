@@ -32,7 +32,9 @@ import { logger } from "../../utils/logger.js";
 import {
   isSessionNotFoundError,
   parseSessionDeleteCallback,
+  sessionDeleteAskCallbackData,
   sessionDeleteCancelCallbackData,
+  sessionDeleteCloseCallbackData,
   sessionDeleteConfirmCallbackData,
   sessionDeleteConfirmations,
   SESSION_DELETE_CALLBACK_PREFIX,
@@ -40,7 +42,9 @@ import {
   type SessionDeletePendingConfirmation,
 } from "../../app/services/session-delete-service.js";
 import {
+  clearSessionDeletePicker,
   getSessionDeleteMenu,
+  setSessionDeletePicker,
   type SessionDeleteMenuEntry,
 } from "../menus/session-delete-menu.js";
 
@@ -134,6 +138,29 @@ function displayTitle(title: string, maxLength: number): string {
 
 function confirmationText(title: string): string {
   return t("sessions.delete.confirm.text", { title: displayTitle(title, 200) });
+}
+
+function pickerRowLabel(index: number, title: string): string {
+  const prefix = `🗑 ${index + 1}. `;
+  const maxTitleLength = 64 - [...prefix].length;
+  return `${prefix}${displayTitle(title || t("pinned.default_session_title"), maxTitleLength)}`;
+}
+
+function activeMenuMessageId(state: InteractionState | null): number | null {
+  const messageId = state?.metadata.messageId;
+  return typeof messageId === "number" ? messageId : null;
+}
+
+async function deletePickerMessage(ctx: Context, menu: SessionDeleteMenuEntry): Promise<void> {
+  if (menu.pickerMessageId === undefined || menu.pickerChatId === undefined) {
+    return;
+  }
+  const chatId = menu.pickerChatId;
+  const messageId = menu.pickerMessageId;
+  clearSessionDeletePicker(menu);
+  await ctx.api.deleteMessage(chatId, messageId).catch((error) => {
+    logger.debug("[SessionDelete] Could not delete the delete picker message:", error);
+  });
 }
 
 async function deleteConfirmationMessage(ctx: Context): Promise<void> {
@@ -376,6 +403,70 @@ async function refreshMenuAfterDelete(
   }
 }
 
+async function handleDeletePick(
+  ctx: Context,
+  deps: SessionDeleteCallbackDeps,
+  revision: string,
+): Promise<boolean> {
+  if (isForegroundBusy(deps)) {
+    await replyBusyBlocked(ctx);
+    return true;
+  }
+
+  const menu = getSessionDeleteMenu(revision);
+  const messageId = getCallbackMessageId(ctx);
+  const chatId = getCallbackChatId(ctx);
+  const state = deps.interactionManager.getSnapshot();
+  if (
+    !menu ||
+    messageId === null ||
+    chatId === null ||
+    !isMenuActiveForRevision(state, menu, messageId)
+  ) {
+    await alert(ctx, "inline.inactive_callback");
+    return true;
+  }
+
+  const keyboard = new InlineKeyboard();
+  menu.rows.forEach((row, index) => {
+    keyboard
+      .text(pickerRowLabel(index, row.title), sessionDeleteAskCallbackData(revision, index))
+      .row();
+  });
+  keyboard.text(t("inline.button.cancel"), sessionDeleteCloseCallbackData(revision));
+
+  await deletePickerMessage(ctx, menu);
+  await ctx.answerCallbackQuery().catch(() => {});
+  try {
+    const sent = await ctx.reply(t("sessions.delete.picker_title"), { reply_markup: keyboard });
+    setSessionDeletePicker(menu, chatId, sent.message_id);
+  } catch (error) {
+    logger.error("[SessionDelete] Failed to send delete picker:", error);
+    await ctx.reply(t("sessions.delete.error")).catch(() => {});
+  }
+  return true;
+}
+
+async function handleDeleteClose(ctx: Context, revision: string): Promise<boolean> {
+  const menu = getSessionDeleteMenu(revision);
+  const messageId = getCallbackMessageId(ctx);
+  const chatId = getCallbackChatId(ctx);
+  if (
+    !menu ||
+    messageId === null ||
+    chatId === null ||
+    menu.pickerMessageId !== messageId ||
+    menu.pickerChatId !== chatId
+  ) {
+    await alert(ctx, "inline.inactive_callback");
+    return true;
+  }
+
+  await ctx.answerCallbackQuery().catch(() => {});
+  await deletePickerMessage(ctx, menu);
+  return true;
+}
+
 async function handleDeleteAsk(
   ctx: Context,
   deps: SessionDeleteCallbackDeps,
@@ -388,17 +479,27 @@ async function handleDeleteAsk(
   }
 
   const menu = getSessionDeleteMenu(revision);
-  const messageId = getCallbackMessageId(ctx);
+  const callbackMessageId = getCallbackMessageId(ctx);
   const chatId = getCallbackChatId(ctx);
   const userId = getCallbackUserId(ctx);
+  const state = deps.interactionManager.getSnapshot();
+  const menuMessageId = activeMenuMessageId(state);
+  const fromPicker =
+    menu !== undefined &&
+    callbackMessageId !== null &&
+    chatId !== null &&
+    menu.pickerMessageId === callbackMessageId &&
+    menu.pickerChatId === chatId;
+  const fromMenu = callbackMessageId !== null && callbackMessageId === menuMessageId;
   const row = menu?.rows[index];
   if (
     !menu ||
     !row ||
-    messageId === null ||
+    menuMessageId === null ||
     chatId === null ||
     userId === null ||
-    !isMenuActiveForRevision(deps.interactionManager.getSnapshot(), menu, messageId)
+    !isMenuActiveForRevision(state, menu, menuMessageId) ||
+    (!fromMenu && !fromPicker)
   ) {
     await alert(ctx, "inline.inactive_callback");
     return true;
@@ -408,7 +509,7 @@ async function handleDeleteAsk(
     chatId,
     userId,
     menuKind: menu.kind,
-    menuMessageId: messageId,
+    menuMessageId,
     revision: menu.revision,
     sessionId: row.sessionId,
     directory: row.directory,
@@ -507,6 +608,7 @@ async function handleDeleteConfirm(
       await cleanupCurrentSession(ctx, deps, currentSession);
     }
     await refreshMenuAfterDelete(ctx, deps, pending, menu, wasCurrent, baseInteraction);
+    await deletePickerMessage(ctx, menu);
     await deleteConfirmationMessage(ctx);
     await notify(ctx, "sessions.delete.already_deleted");
     return true;
@@ -564,6 +666,7 @@ async function handleDeleteConfirm(
     if (isSessionNotFoundError(deleteError)) {
       sessionDeleteConfirmations.complete(token, "confirmed");
       await refreshMenuAfterDelete(ctx, deps, pending, menu, isCurrent, baseInteraction);
+      await deletePickerMessage(ctx, menu);
       await deleteConfirmationMessage(ctx);
       await notify(ctx, "sessions.delete.already_deleted");
       return true;
@@ -577,6 +680,7 @@ async function handleDeleteConfirm(
 
   sessionDeleteConfirmations.complete(token, "confirmed");
   await refreshMenuAfterDelete(ctx, deps, pending, menu, isCurrent, baseInteraction);
+  await deletePickerMessage(ctx, menu);
   await deleteConfirmationMessage(ctx);
   await notify(ctx, "sessions.delete.success", {
     title: displayTitle(session.title || pending.title, 120),
@@ -596,6 +700,12 @@ export async function handleSessionDeleteCallback(
   if (!parsed) {
     await alert(ctx, "sessions.delete.callback.unknown");
     return true;
+  }
+  if (parsed.action === "pick") {
+    return handleDeletePick(ctx, deps, parsed.revision);
+  }
+  if (parsed.action === "close") {
+    return handleDeleteClose(ctx, parsed.revision);
   }
   if (parsed.action === "ask") {
     return handleDeleteAsk(ctx, deps, parsed.revision, parsed.index);

@@ -569,6 +569,25 @@ describe("opencode/v2/client", () => {
     expect(result).toEqual({ data: undefined, error });
   });
 
+  it("returns a 404 folder listing as the V1-shaped not-found error", async () => {
+    // The real V2 client turns an undeclared 404 response into this ClientError.
+    fake.client.file.list.mockRejectedValue(
+      Object.assign(new Error("UnexpectedStatus: 404"), {
+        name: "ClientError",
+        reason: "UnexpectedStatus",
+        cause: { status: 404 },
+      }),
+    );
+    const client = createClient() as unknown as V2ClientExtension;
+
+    const result = await client.file.list({ path: "/gone" });
+
+    expect(result).toEqual({
+      data: undefined,
+      error: { name: "NotFoundError", data: { message: "UnexpectedStatus: 404" } },
+    });
+  });
+
   it("reports a rejected reload as the call's error", async () => {
     const error = new Error("Invalid config");
     fake.client.location.reload.mockRejectedValue(error);
