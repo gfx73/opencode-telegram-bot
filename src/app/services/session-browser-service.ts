@@ -7,6 +7,10 @@ import { isProjectFolderAllowed } from "./project-folder-filter.js";
 import { loadRecentSessions } from "./recent-sessions-service.js";
 import { type SessionRunStatus, loadSessionStatuses } from "./session-status-service.js";
 import { loadProjectRootSessions } from "./session-list-service.js";
+import {
+  rememberSessionMetadata,
+  type SessionMetadataInput,
+} from "./session-metadata-cache.js";
 import { type SessionUiMetadata, parseSessionUiMetadata } from "./session-ui-metadata.js";
 
 export type SessionBrowserScope = "project" | "all";
@@ -67,6 +71,7 @@ interface RootEntry {
 }
 
 function normalizeSession(raw: unknown, order: number): LoadedItem {
+  rememberSessionMetadata(raw as SessionMetadataInput);
   const record = raw as RawRecord;
   const sessionUi =
     record.sessionUi === undefined

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config } from "../../../src/config.js";
 import { loadSessionPage, searchSessions } from "../../../src/app/services/session-list-service.js";
+import {
+  clearSessionMetadataCache,
+  isSessionNonInteractive,
+} from "../../../src/app/services/session-metadata-cache.js";
 
 const mocked = vi.hoisted(() => ({
   sessionListMock: vi.fn(),
@@ -60,6 +64,7 @@ describe("app/services/session-list-service", () => {
     mocked.failingFolders = new Set();
     mocked.sessionListMock.mockReset();
     mocked.listProjectRootsMock.mockReset();
+    clearSessionMetadataCache();
     mocked.fileListMock
       .mockReset()
       .mockImplementation(async ({ path }: { path: string }) =>
@@ -223,5 +228,56 @@ describe("app/services/session-list-service", () => {
     mocked.sessionListMock.mockResolvedValue({ data: [], error: null });
 
     await expect(searchSessions(realProject, "query", () => false)).resolves.toEqual([]);
+  });
+
+  it("remembers session metadata from listed and searched sessions", async () => {
+    mocked.sessionListMock.mockResolvedValueOnce({
+      data: [
+        createSession("ses_root", "/repo", 300, {
+          metadata: { sessionUi: { interactive: false } },
+        }),
+        createSession("ses_child", "/repo", 200, {
+          parentID: "ses_root",
+          metadata: { sessionUi: { interactive: true } },
+        }),
+      ],
+      error: null,
+    });
+    await loadSessionPage(realProject, 0, 10);
+    expect(isSessionNonInteractive("ses_root")).toBe(true);
+    expect(isSessionNonInteractive("ses_child")).toBe(true);
+
+    mocked.sessionListMock.mockResolvedValueOnce({
+      data: [
+        createSession("ses_found", "/repo", 100, {
+          title: "Match found",
+          metadata: { sessionUi: { interactive: false } },
+        }),
+      ],
+      error: null,
+    });
+    await searchSessions(realProject, "match", () => true);
+    expect(isSessionNonInteractive("ses_found")).toBe(true);
+  });
+
+  it("remembers session metadata loaded through the filtered global project loader", async () => {
+    config.projectFolders.include = ["/repo"];
+    mocked.listProjectRootsMock.mockResolvedValue({
+      data: {
+        sessions: [
+          createSession("ses_global_task", "/repo", 200, {
+            projectID: "global",
+            metadata: { sessionUi: { interactive: false } },
+          }),
+        ],
+        next: undefined,
+      },
+      error: null,
+    });
+
+    const page = await loadSessionPage({ id: "global", worktree: "/" }, 0, 10);
+
+    expect(page.sessions.map((session) => session.id)).toEqual(["ses_global_task"]);
+    expect(isSessionNonInteractive("ses_global_task")).toBe(true);
   });
 });

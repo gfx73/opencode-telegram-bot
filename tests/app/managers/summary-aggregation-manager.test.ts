@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@opencode-ai/sdk/v2";
 import { SummaryAggregator } from "../../../src/app/managers/summary-aggregation-manager.js";
+import {
+  clearSessionMetadataCache,
+  rememberSessionMetadataById,
+} from "../../../src/app/services/session-metadata-cache.js";
 import { logger } from "../../../src/utils/logger.js";
 import { defined } from "../../helpers/defined.js";
 
@@ -22,6 +26,7 @@ vi.mock("../../../src/app/stores/settings-store.js", async () => {
 let summaryAggregator: SummaryAggregator;
 
 beforeEach(() => {
+  clearSessionMetadataCache();
   summaryAggregator = new SummaryAggregator();
 });
 
@@ -4494,5 +4499,129 @@ describe("summary/aggregator", () => {
         expect.objectContaining({ callId: "call-weird-meta", tool: "bash" }),
       );
     });
+  });
+});
+
+describe("summary/aggregator noninteractive session suppression", () => {
+  beforeEach(() => {
+    clearSessionMetadataCache();
+    summaryAggregator = new SummaryAggregator();
+  });
+
+  afterEach(() => {
+    clearSessionMetadataCache();
+  });
+
+  it("drops question and permission events for noninteractive sessions and tracked roots", () => {
+    rememberSessionMetadataById("ses_task", { sessionUi: { interactive: false } });
+    const onQuestion = vi.fn();
+    const onPermission = vi.fn();
+    summaryAggregator.setOnQuestion(onQuestion);
+    summaryAggregator.setOnPermission(onPermission);
+    summaryAggregator.setSession("ses_task");
+
+    summaryAggregator.processEvent({
+      type: "question.asked",
+      properties: {
+        id: "q-task",
+        sessionID: "ses_task",
+        questions: [{ question: "Proceed?" }],
+      },
+    } as unknown as Event);
+    summaryAggregator.processEvent({
+      type: "permission.asked",
+      properties: {
+        id: "perm-task",
+        sessionID: "ses_task",
+        permission: "bash",
+        patterns: ["npm test"],
+        metadata: {},
+        always: [],
+      },
+    } as unknown as Event);
+
+    expect(onQuestion).not.toHaveBeenCalled();
+    expect(onPermission).not.toHaveBeenCalled();
+  });
+
+  it("drops prompts for unknown-metadata children of a tracked noninteractive root", () => {
+    rememberSessionMetadataById("ses_root", { sessionUi: { interactive: false } });
+    const onQuestion = vi.fn();
+    const onPermission = vi.fn();
+    summaryAggregator.setOnQuestion(onQuestion);
+    summaryAggregator.setOnPermission(onPermission);
+    summaryAggregator.setSession("ses_root");
+    summaryAggregator.processEvent({
+      type: "session.created",
+      properties: {
+        info: {
+          id: "ses_child",
+          parentID: "ses_root",
+          title: "Child",
+          directory: "D:/repo",
+        },
+      },
+    } as unknown as Event);
+
+    summaryAggregator.processEvent({
+      type: "question.asked",
+      properties: {
+        id: "q-child",
+        sessionID: "ses_child",
+        questions: [{ question: "Proceed?" }],
+      },
+    } as unknown as Event);
+    summaryAggregator.processEvent({
+      type: "permission.asked",
+      properties: {
+        id: "perm-child",
+        sessionID: "ses_child",
+        permission: "bash",
+        patterns: ["npm test"],
+        metadata: {},
+        always: [],
+      },
+    } as unknown as Event);
+
+    expect(onQuestion).not.toHaveBeenCalled();
+    expect(onPermission).not.toHaveBeenCalled();
+  });
+
+  it("still fires prompts for interactive sessions with missing or invalid metadata", async () => {
+    const onQuestion = vi.fn();
+    const onPermission = vi.fn();
+    summaryAggregator.setOnQuestion(onQuestion);
+    summaryAggregator.setOnPermission(onPermission);
+    summaryAggregator.setSession("ses_plain");
+
+    summaryAggregator.processEvent({
+      type: "session.updated",
+      properties: {
+        info: { id: "ses_plain", metadata: { sessionUi: { interactive: "no" } } },
+      },
+    } as unknown as Event);
+    summaryAggregator.processEvent({
+      type: "question.asked",
+      properties: {
+        id: "q-plain",
+        sessionID: "ses_plain",
+        questions: [{ question: "Proceed?" }],
+      },
+    } as unknown as Event);
+    summaryAggregator.processEvent({
+      type: "permission.asked",
+      properties: {
+        id: "perm-plain",
+        sessionID: "ses_plain",
+        permission: "bash",
+        patterns: ["npm test"],
+        metadata: {},
+        always: [],
+      },
+    } as unknown as Event);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(onQuestion).toHaveBeenCalledTimes(1);
+    expect(onPermission).toHaveBeenCalledTimes(1);
   });
 });

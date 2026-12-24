@@ -5,6 +5,7 @@ import type { AppContainer } from "../bootstrap/app-container.js";
 import type { PermissionPromptChange, PermissionRequest } from "../types/permission.js";
 import type { SessionInfo } from "../types/session.js";
 import { clearSession, getCurrentSession, updateSelectedSessionTitle } from "./session-service.js";
+import { rememberSessionMetadata } from "./session-metadata-cache.js";
 import { getCurrentProject } from "../stores/settings-store.js";
 import { resolveSessionParentChain } from "./recent-sessions-service.js";
 import { isSessionReadOnly } from "./folder-presence-service.js";
@@ -495,6 +496,9 @@ async function performAttachedCurrentSessionRestore(
       sessionID: currentSession.id,
       directory: currentSession.directory,
     });
+    if (!error && data) {
+      rememberSessionMetadata(data);
+    }
     const selected = getCurrentSession();
     const project = getCurrentProject();
     if (

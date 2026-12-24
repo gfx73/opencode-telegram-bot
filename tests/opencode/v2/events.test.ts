@@ -426,6 +426,33 @@ describe("opencode/v2/events", () => {
     expect(envelope?.directory).toBe(DIRECTORY);
   });
 
+  it("preserves session metadata in translated session events", () => {
+    const translate = createV2EventTranslator();
+    const metadata = { sessionUi: { interactive: false } };
+    const [created] = payloads(translate, [
+      event("session.created", {
+        sessionID: SESSION,
+        projectID: "project",
+        location: { directory: DIRECTORY },
+        slug: "s",
+        version: "2",
+        metadata,
+      }),
+    ]);
+    const [renamed] = payloads(translate, [
+      event("session.renamed", { sessionID: SESSION, title: "Renamed" }),
+    ]);
+
+    expect(created).toMatchObject({
+      type: "session.created",
+      properties: { info: { id: SESSION, metadata } },
+    });
+    expect(renamed).toMatchObject({
+      type: "session.updated",
+      properties: { info: { id: SESSION, title: "Renamed", metadata } },
+    });
+  });
+
   it("keeps each subscription's partial state to itself", () => {
     const first = createV2EventTranslator();
     first(

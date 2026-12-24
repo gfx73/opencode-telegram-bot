@@ -8,6 +8,7 @@ import { logger } from "../../utils/logger.js";
 import { markAttachedSessionBusy } from "./attach-service.js";
 import { reconcileBusyState } from "./busy-reconciliation-service.js";
 import { ingestSessionInfoForCache } from "./session-cache-service.js";
+import { forgetSessionMetadata, rememberSessionMetadata } from "./session-metadata-cache.js";
 import { getCurrentProject } from "../stores/settings-store.js";
 import { projectPathKey } from "./project-path-exclusions.js";
 import { updateSelectedSessionTitle } from "./session-service.js";
@@ -97,6 +98,18 @@ export function createEventRouter({
     }
     deps.manualCompaction?.onEvent(event, sessionId);
     if ((event.type as string) === "manual_compaction.changed") return;
+
+    if (event.type === "session.created" || event.type === "session.updated") {
+      const info = event.properties.info;
+      if (info?.id) rememberSessionMetadata(info);
+    } else if ((event.type as string) === "session.deleted") {
+      const properties = event.properties as {
+        sessionID?: string;
+        info?: { id?: string };
+      };
+      forgetSessionMetadata(properties.sessionID ?? properties.info?.id);
+    }
+
     const attached = deps.attachManager.getSnapshot();
     if (attached?.readOnly && sessionId === attached.sessionId) {
       return;

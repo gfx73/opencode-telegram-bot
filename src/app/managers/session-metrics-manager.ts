@@ -6,6 +6,7 @@ import {
   getModelContextLimit,
   waitForModelContextLimit,
 } from "../services/model-context-limit-service.js";
+import { rememberSessionMetadata } from "../services/session-metadata-cache.js";
 import { getStoredModel } from "../services/model-selection-service.js";
 import type { SessionInfo } from "../types/session.js";
 import type { FileChange } from "../types/summary.js";
@@ -47,6 +48,9 @@ async function readContext(
   const data = sessionResult.status === "fulfilled" && !sessionResult.value.error
     ? sessionResult.value.data
     : undefined;
+  if (data) {
+    rememberSessionMetadata(data);
+  }
   const sessionCost = typeof data?.cost === "number" ? data.cost : null;
   if (!history) {
     logger.debug(`[SessionMetrics] History unavailable for ${session.id}`);

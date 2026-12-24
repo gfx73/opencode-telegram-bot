@@ -1,6 +1,11 @@
 import type { Event } from "@opencode-ai/sdk/v2";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BackgroundSessionTracker } from "../../../src/app/managers/background-session-manager.js";
+import {
+  clearSessionMetadataCache,
+  rememberSessionMetadata,
+  rememberSessionMetadataById,
+} from "../../../src/app/services/session-metadata-cache.js";
 
 const mocked = vi.hoisted(() => ({
   isScheduledTaskSessionIgnoredMock: vi.fn((_sessionId: string) => false),
@@ -22,6 +27,7 @@ async function flushNotifications(): Promise<void> {
 describe("BackgroundSessionTracker", () => {
   beforeEach(() => {
     mocked.isScheduledTaskSessionIgnoredMock.mockReturnValue(false);
+    clearSessionMetadataCache();
   });
 
   it("notifies once when a background session becomes idle after an assistant message completes", async () => {
@@ -455,6 +461,86 @@ describe("BackgroundSessionTracker", () => {
     for (const type of ["question.asked", "permission.asked"]) {
       tracker.processEvent(event({ type, properties: { id: type, sessionID: "scheduled-session" } }), null);
     }
+
+    await flushNotifications();
+
+    expect(onNotification).not.toHaveBeenCalled();
+  });
+
+  it("ignores assistant, question, and permission notices for noninteractive sessions", async () => {
+    rememberSessionMetadataById("ses_task", { sessionUi: { interactive: false } });
+    rememberSessionMetadata({
+      id: "ses_task_child",
+      parentID: "ses_task",
+      metadata: { sessionUi: { interactive: true } },
+    });
+    const tracker = new BackgroundSessionTracker();
+    const onNotification = vi.fn();
+    tracker.setOnNotification(onNotification);
+
+    tracker.processEvent(
+      event({
+        type: "message.updated",
+        properties: {
+          info: {
+            id: "message-1",
+            sessionID: "ses_task",
+            role: "assistant",
+            time: { completed: 123 },
+          },
+        },
+      }),
+      "session-1",
+    );
+    tracker.processEvent(
+      event({ type: "session.idle", properties: { sessionID: "ses_task" } }),
+      "session-1",
+    );
+    tracker.processEvent(
+      event({
+        type: "question.asked",
+        properties: { id: "question-1", sessionID: "ses_task", questions: [] },
+      }),
+      "session-1",
+    );
+    tracker.processEvent(
+      event({
+        type: "permission.asked",
+        properties: { id: "permission-1", sessionID: "ses_task_child", permission: "bash" },
+      }),
+      "session-1",
+    );
+
+    await flushNotifications();
+
+    expect(onNotification).not.toHaveBeenCalled();
+  });
+
+  it("updates remembered metadata from session.updated events", async () => {
+    const tracker = new BackgroundSessionTracker();
+    const onNotification = vi.fn();
+    tracker.setOnNotification(onNotification);
+
+    tracker.processEvent(
+      event({
+        type: "session.updated",
+        properties: {
+          info: {
+            id: "ses_updated",
+            title: "Updated",
+            metadata: { sessionUi: { interactive: false } },
+          },
+        },
+      }),
+      "session-1",
+    );
+    tracker.processEvent(
+      event({
+        type: "question.asked",
+        properties: { id: "question-2", sessionID: "ses_updated", questions: [] },
+      }),
+      "session-1",
+    );
 
     await flushNotifications();
 

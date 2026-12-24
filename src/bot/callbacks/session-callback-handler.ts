@@ -25,6 +25,7 @@ import { searchSessions } from "../../app/services/session-list-service.js";
 import { loadSessionBrowserPage } from "../../app/services/session-browser-service.js";
 import { loadSessionStatuses } from "../../app/services/session-status-service.js";
 import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
+import { rememberSessionMetadata } from "../../app/services/session-metadata-cache.js";
 import {
   isFilteredGlobalProjectGroup,
   isGlobalRootSession,
@@ -298,6 +299,7 @@ export async function selectSessionById(
   if (error || !session) {
     throw error || new Error("Failed to get session details");
   }
+  rememberSessionMetadata(session);
   if (!isProjectFolderAllowed(session.directory)) {
     await alert(ctx, "projects.folder_filtered");
     return;
@@ -497,6 +499,7 @@ async function readNotifiedSession(sessionId: string) {
   if (error || data?.id !== sessionId || !data.directory?.trim()) {
     throw error || new Error(`No location returned for session ${sessionId}`);
   }
+  rememberSessionMetadata(data);
   return data;
 }
 

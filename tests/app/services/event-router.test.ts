@@ -48,6 +48,11 @@ vi.mock("../../../src/app/services/session-service.js", async (importOriginal) =
 }));
 
 import { createEventRouter, type EventRouterDeps } from "../../../src/app/services/event-router.js";
+import {
+  clearSessionMetadataCache,
+  isSessionNonInteractive,
+  rememberSessionMetadataById,
+} from "../../../src/app/services/session-metadata-cache.js";
 
 function createDeps() {
   const deps = {
@@ -67,6 +72,7 @@ function envelope(event: Record<string, unknown>, directory = "d:/repo/"): Event
 describe("app/services/event-router", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearSessionMetadataCache();
   });
 
   it("reconciles actual attached and busy directories on a global heartbeat", () => {
@@ -231,5 +237,62 @@ describe("app/services/event-router", () => {
       completion.directory,
     );
     expect(deps.summaryAggregator.processEvent).not.toHaveBeenCalled();
+  });
+
+  it("remembers session metadata before routing and forgets deleted sessions", () => {
+    const { deps, routerDeps } = createDeps();
+    const seenByTracker: boolean[] = [];
+    deps.backgroundSessionTracker.processEvent.mockImplementation((event: Event) => {
+      if (event.type === "session.created" || event.type === "session.updated") {
+        seenByTracker.push(isSessionNonInteractive("ses_task"));
+      }
+    });
+    const route = createEventRouter({ deps: routerDeps, isForegroundSession: () => false });
+
+    route(
+      envelope({
+        type: "session.created",
+        properties: { info: { id: "ses_task", metadata: { sessionUi: { interactive: false } } } },
+      }),
+    );
+    expect(seenByTracker).toEqual([true]);
+    expect(isSessionNonInteractive("ses_task")).toBe(true);
+
+    route(
+      envelope({
+        type: "session.created",
+        properties: {
+          info: {
+            id: "ses_child",
+            parentID: "ses_task",
+            metadata: { sessionUi: { interactive: true } },
+          },
+        },
+      }),
+    );
+    expect(isSessionNonInteractive("ses_child")).toBe(true);
+
+    route(
+      envelope({
+        type: "session.updated",
+        properties: { info: { id: "ses_task", metadata: { sessionUi: { interactive: true } } } },
+      }),
+    );
+    expect(seenByTracker).toEqual([true, true, false]);
+    expect(isSessionNonInteractive("ses_task")).toBe(false);
+    expect(isSessionNonInteractive("ses_child")).toBe(false);
+
+    rememberSessionMetadataById("ses_task", { sessionUi: { interactive: false } });
+    route(envelope({ type: "session.updated", properties: { info: { id: "ses_task" } } }));
+    expect(isSessionNonInteractive("ses_task")).toBe(false);
+
+    rememberSessionMetadataById("ses_task", { sessionUi: { interactive: false } });
+    route(
+      envelope({
+        type: "session.deleted",
+        properties: { info: { id: "ses_task", metadata: { sessionUi: { interactive: false } } } },
+      }),
+    );
+    expect(isSessionNonInteractive("ses_task")).toBe(false);
   });
 });

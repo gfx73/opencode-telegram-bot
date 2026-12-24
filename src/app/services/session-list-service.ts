@@ -12,6 +12,7 @@ import {
   isFilteredGlobalProjectGroup,
   loadEligibleGlobalSessions,
 } from "./global-project-sessions-service.js";
+import { rememberSessionMetadata } from "./session-metadata-cache.js";
 import { hasProjectFolderFilter, isProjectFolderAllowed } from "./project-folder-filter.js";
 import { isVirtualProjectId } from "./session-project-id.js";
 import { type SessionUiMetadata, withSessionUiMetadata } from "./session-ui-metadata.js";
@@ -59,10 +60,13 @@ async function toSessionListItems(
   cache: FolderPresenceCache,
 ): Promise<SessionListItem[]> {
   return Promise.all(
-    sessions.map(async (session) => ({
-      ...withSessionUiMetadata(session),
-      readOnly: await isSessionReadOnly(session, cache),
-    })),
+    sessions.map(async (session) => {
+      rememberSessionMetadata(session);
+      return {
+        ...withSessionUiMetadata(session),
+        readOnly: await isSessionReadOnly(session, cache),
+      };
+    }),
   );
 }
 

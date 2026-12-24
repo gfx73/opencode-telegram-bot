@@ -1,6 +1,7 @@
 import { opencodeClient } from "../../opencode/client.js";
 import { logger } from "../../utils/logger.js";
 import { loadUnreadReplySessionIds } from "./session-reply-read-service.js";
+import { rememberSessionMetadata } from "./session-metadata-cache.js";
 
 export type SessionRunStatus = "question" | "permission" | "running" | "unread" | "idle";
 
@@ -35,7 +36,9 @@ export async function resolveSessionParentChain(
   while (!roots.has(id) && !seen.has(id)) {
     seen.add(id);
     const { data, error } = await opencodeClient.session.get({ sessionID: id, directory });
-    if (error || !data?.parentID) return null;
+    if (error || !data) return null;
+    rememberSessionMetadata(data);
+    if (!data.parentID) return null;
     links.push({ child: id, parent: data.parentID });
     id = data.parentID;
   }

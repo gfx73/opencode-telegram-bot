@@ -1,5 +1,6 @@
 import { opencodeClient } from "../../opencode/client.js";
 import { logger } from "../../utils/logger.js";
+import { rememberSessionMetadata } from "./session-metadata-cache.js";
 
 const LATEST_ASSISTANT_RESPONSE_MESSAGES_LIMIT = 20;
 
@@ -59,6 +60,9 @@ export async function loadUserMessages(
     sessionID: sessionId,
     directory,
   });
+  if (sessionData) {
+    rememberSessionMetadata(sessionData);
+  }
 
   const revertMessageID = sessionData?.revert?.messageID;
 

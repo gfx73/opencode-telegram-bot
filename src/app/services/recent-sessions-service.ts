@@ -10,6 +10,7 @@ import {
   getLegacyProjectFolderExclusion,
   isProjectFolderAllowed,
 } from "./project-folder-filter.js";
+import { rememberSessionMetadata } from "./session-metadata-cache.js";
 import { type SessionRunStatus, loadSessionStatuses } from "./session-status-service.js";
 import { type SessionUiMetadata, withSessionUiMetadata } from "./session-ui-metadata.js";
 
@@ -48,16 +49,22 @@ export async function loadRecentSessionInfos(
       sessionID: attached.id,
       directory: attached.directory,
     });
+    if (!error && data) {
+      rememberSessionMetadata(data);
+    }
     if (!error && data && !data.parentID && !isExcluded(data.directory)) {
       listed.splice(limit - 1, 1, data);
     }
   }
   listed.sort((a, b) => b.time.updated - a.time.updated);
   return Promise.all(
-    listed.map(async (session) => ({
-      ...withSessionUiMetadata(session),
-      readOnly: await isSessionReadOnly(session, cache),
-    })),
+    listed.map(async (session) => {
+      rememberSessionMetadata(session);
+      return {
+        ...withSessionUiMetadata(session),
+        readOnly: await isSessionReadOnly(session, cache),
+      };
+    }),
   );
 }
 

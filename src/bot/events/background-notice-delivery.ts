@@ -10,6 +10,7 @@ import {
 import { fetchSessionTitle } from "../../app/services/session-service.js";
 import { wasSessionReplyShown } from "../../app/services/session-reply-read-service.js";
 import { loadRecentSessionDirectories } from "../../app/services/recent-sessions-service.js";
+import { rememberSessionMetadata } from "../../app/services/session-metadata-cache.js";
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import type { BackgroundSessionNotification } from "../../app/managers/background-session-manager.js";
@@ -61,7 +62,10 @@ async function resolveNoticeSession({
       sessionID: sessionId,
       ...(directory ? { directory } : {}),
     });
-    if (!error && data?.id === sessionId) return data;
+    if (!error && data?.id === sessionId) {
+      rememberSessionMetadata(data);
+      return data;
+    }
     logger.debug(`[BackgroundNotice] Could not confirm session ${sessionId}:`, error);
   } catch (error) {
     logger.debug(`[BackgroundNotice] Could not confirm session ${sessionId}:`, error);
