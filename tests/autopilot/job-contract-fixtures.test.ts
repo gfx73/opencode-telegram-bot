@@ -1,16 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { parseAutopilotConfig } from "../../src/autopilot/config.js";
 import { parseJournalText, readJournalEvents } from "../../src/autopilot/job-journal.js";
 import { JobMonitorService } from "../../src/autopilot/job-monitor-service.js";
 import { JobRenderer } from "../../src/autopilot/job-renderer.js";
-import {
-  clearAutopilotJobSessionsForTests,
-  isAutopilotJobSession,
-  registerAutopilotJobSessionsFromEvent,
-} from "../../src/autopilot/job-session-registry.js";
 import { AutopilotJobsStateStore, JobStore, jobStateKey } from "../../src/autopilot/job-store.js";
 import type { JobDeliveryState, JobJournalEvent, NotifyMode } from "../../src/autopilot/types.js";
 import { FakeTelegramApi, createProject, createTempDir } from "./helpers.js";
@@ -57,16 +52,11 @@ interface MonitorHarness {
 
 const cleanups: Array<() => Promise<void>> = [];
 
-beforeEach(() => {
-  clearAutopilotJobSessionsForTests();
-});
-
 afterEach(async () => {
   while (cleanups.length > 0) {
     const cleanup = cleanups.pop();
     if (cleanup) await cleanup();
   }
-  clearAutopilotJobSessionsForTests();
 });
 
 function replacePlaceholderText(text: string, projectRoot: string): string {
@@ -834,9 +824,6 @@ describe("M2 emitter fixtures replay through JobMonitorService", () => {
     expect(entry?.synthesizedFinal).toBe(false);
     expect(entry?.renderState?.subagents.ses_child_done?.status).toBe("completed");
     expect(entry?.renderState?.subagents.ses_child_fail?.status).toBe("error");
-    expect(isAutopilotJobSession("ses_root_full")).toBe(true);
-    expect(isAutopilotJobSession("ses_child_done")).toBe(true);
-    expect(isAutopilotJobSession("ses_child_fail")).toBe(true);
 
     h.setNow(h.nowRef.value + 5000);
     await h.tick();
@@ -920,23 +907,5 @@ describe("M2 emitter fixtures replay through JobMonitorService", () => {
     h.setNow(h.nowRef.value + 5000);
     await h.tick();
     expect(h.api.sentMessages()).toHaveLength(1);
-  });
-
-  it("registers every subagent session id emitted in the journal", async () => {
-    const temp = await createTempDir("autopilot-fixture-sessions-");
-    cleanups.push(async () => {
-      await fs.rm(temp, { recursive: true, force: true });
-    });
-    const root = path.join(temp, "projects");
-    const project = await createProject(root, "demo", { name: PROJECT_NAME });
-    const fixture = await materializeFixture("m2-full-run", project.root, project.jobsDir);
-    const events = await readFixtureEvents(fixture.eventsPath, fixture.jobId);
-    for (const event of events) {
-      registerAutopilotJobSessionsFromEvent(event);
-    }
-    expect(isAutopilotJobSession("ses_root_full")).toBe(true);
-    expect(isAutopilotJobSession("ses_child_done")).toBe(true);
-    expect(isAutopilotJobSession("ses_child_fail")).toBe(true);
-    expect(isAutopilotJobSession("ses_other")).toBe(false);
   });
 });

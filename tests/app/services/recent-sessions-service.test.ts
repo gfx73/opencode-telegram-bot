@@ -4,6 +4,10 @@ import {
   loadRecentSessionDirectories,
   loadRecentSessions,
 } from "../../../src/app/services/recent-sessions-service.js";
+import {
+  clearSessionMetadataCache,
+  isSessionNonInteractive,
+} from "../../../src/app/services/session-metadata-cache.js";
 
 const mocked = vi.hoisted(() => ({
   list: vi.fn(), get: vi.fn(), status: vi.fn(), questions: vi.fn(), permissions: vi.fn(),
@@ -28,6 +32,7 @@ describe("cross-project recent session snapshot", () => {
     config.bot.excludedProjectPaths = [];
     config.projectFolders.include = [];
     config.projectFolders.exclude = [];
+    clearSessionMetadataCache();
     mocked.attached = null;
     mocked.list.mockReset();
     mocked.get.mockReset();
@@ -353,6 +358,29 @@ describe("cross-project recent session snapshot", () => {
     });
     expect(rows[2]?.session).not.toHaveProperty("metadata");
     expect(rows[2]?.session.sessionUi).toBeNull();
+    expect(isSessionNonInteractive("with-ui")).toBe(true);
+    expect(isSessionNonInteractive("invalid-ui")).toBe(false);
+    expect(isSessionNonInteractive("ordinary")).toBe(false);
+  });
+
+  it("remembers metadata for the attached session fetched past the recent list", async () => {
+    mocked.list.mockResolvedValue({
+      data: [session("listed", "/repo", 5)],
+      error: null,
+    });
+    mocked.attached = { id: "attached", directory: "/repo" };
+    mocked.get.mockResolvedValue({
+      data: {
+        ...session("attached", "/repo", 4),
+        metadata: { sessionUi: { interactive: false } },
+      },
+      error: null,
+    });
+
+    const rows = await loadRecentSessions(5);
+
+    expect(rows.map(({ session: item }) => item.id)).toEqual(["listed", "attached"]);
+    expect(isSessionNonInteractive("attached")).toBe(true);
   });
 
   it("keeps a found permission when only the question lookup fails", async () => {

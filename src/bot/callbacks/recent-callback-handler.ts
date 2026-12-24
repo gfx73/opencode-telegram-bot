@@ -14,6 +14,7 @@ import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { createProjectSwitchPresentation } from "../services/project-switch-presentation.js";
 import { selectSessionById, type SessionSelectDeps } from "./session-callback-handler.js";
 import { alert, failure } from "./feedback.js";
+import { rememberSessionMetadata } from "../../app/services/session-metadata-cache.js";
 
 type RecentSelectDeps = SessionSelectDeps & Pick<AppContainer, "resetAggregator" | "goalManager">;
 
@@ -48,6 +49,7 @@ export async function handleRecentSelect(ctx: Context, deps: RecentSelectDeps): 
       await ctx.answerCallbackQuery({ text: t("inline.inactive_callback"), show_alert: true });
       return true;
     }
+    rememberSessionMetadata(session);
     if (!isProjectFolderAllowed(session.directory)) {
       await alert(ctx, "projects.folder_filtered");
       return true;

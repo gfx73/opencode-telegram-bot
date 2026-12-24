@@ -2,6 +2,7 @@ import type { Session } from "@opencode-ai/sdk/v2";
 import { opencodeClient, opencodeServerVersion, opencodeV2Client } from "../../opencode/client.js";
 import type { ProjectInfo } from "../types/project.js";
 import { hasProjectFolderFilter, isProjectFolderAllowed } from "./project-folder-filter.js";
+import { rememberSessionMetadata } from "./session-metadata-cache.js";
 
 const GLOBAL_PROJECT_ID = "global";
 
@@ -53,6 +54,9 @@ export async function loadEligibleGlobalSessions(
   const seen = new Set<string>();
   for await (const rows of readGlobalSessionPages(isCurrent)) {
     if (!isCurrent()) break;
+    for (const session of rows) {
+      rememberSessionMetadata(session);
+    }
     const candidates = rows.filter((session) => {
       if (seen.has(session.id)) return false;
       seen.add(session.id);

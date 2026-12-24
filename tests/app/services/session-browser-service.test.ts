@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config } from "../../../src/config.js";
 import { loadSessionBrowserPage } from "../../../src/app/services/session-browser-service.js";
+import {
+  clearSessionMetadataCache,
+  isSessionNonInteractive,
+} from "../../../src/app/services/session-metadata-cache.js";
 
 const mocked = vi.hoisted(() => ({
   sessionList: vi.fn(),
@@ -76,6 +80,7 @@ describe("app/services/session-browser-service", () => {
     config.bot.excludedProjectPaths = [];
     config.projectFolders.include = [];
     config.projectFolders.exclude = [];
+    clearSessionMetadataCache();
     mocked.currentProject = { id: "project-1", worktree: "/repo" };
     mocked.attached = null;
     for (const fn of [
@@ -181,6 +186,32 @@ describe("app/services/session-browser-service", () => {
     expect(chat).toMatchObject({ kind: "chat", depth: 0 });
     const task = page.rows.find((row) => row.session.id === "task");
     expect(task).toMatchObject({ kind: "task", depth: 1 });
+  });
+
+  it("remembers metadata for loaded rows and fetched origin chats", async () => {
+    mocked.sessionList.mockResolvedValue({
+      data: [
+        session("task", 260, {
+          metadata: {
+            sessionUi: { origin: "ses_originChat", interactive: false },
+          },
+        }),
+        session("ordinary", 200),
+      ],
+      error: null,
+    });
+    mocked.sessionGet.mockResolvedValue({
+      data: session("ses_originChat", 250, {
+        metadata: { sessionUi: { interactive: false } },
+      }),
+      error: null,
+    });
+
+    await loadSessionBrowserPage({ scope: "project", page: 0, pageSize: 10 });
+
+    expect(isSessionNonInteractive("task")).toBe(true);
+    expect(isSessionNonInteractive("ses_originChat")).toBe(true);
+    expect(isSessionNonInteractive("ordinary")).toBe(false);
   });
 
   it("marks tasks with missing, failed or non-chat origins as orphan root rows", async () => {

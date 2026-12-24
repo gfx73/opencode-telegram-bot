@@ -42,6 +42,15 @@ The bot reads an optional, generic UI hint contract from session metadata:
   browser: valid `sessionUi` rows are task sessions, tasks with `origin` nest
   under their origin chat, tasks without `origin` stay as root task rows, and a
   missing/non-chat origin becomes an orphan root task tagged `orphan`.
+- `sessionUi.interactive === false` marks a noninteractive session. The bot
+  ignores its permission and question prompts and its background-session
+  notifications, while a missing, invalid or untrusted `sessionUi` defaults to
+  ordinary interactive behavior. Suppression is cached by session id from
+  session events, session lists/search/recent/global loaders, and attach/select
+  reads; subagent children inherit a cached noninteractive ancestor, and an
+  ancestor's `interactive: false` takes precedence over a child's explicit
+  `interactive: true`. Metadata updates replace the cached state, so a later
+  `true`, missing or invalid value returns the session to interactive behavior.
 
 ## Upstream sync
 
@@ -321,7 +330,7 @@ helpers are `isReadOnlyDirectory` / `isSessionReadOnly` in
 | `src/bot/commands/definitions.ts` | Add fork commands (`jobs`, `job`, `merge`, `ship`) to the central command list. |
 | `src/bot/routers/command-router.ts` | Register Autopilot command handlers. |
 | `src/bot/callbacks/callback-router.ts` | Add Autopilot callback prefixes (`autopilot:merge`, `autopilot:sdel`, jobs). |
-| `src/app/managers/background-session-manager.ts` | Ignore job root/child sessions to suppress duplicate upstream background notices. |
+| `src/app/managers/background-session-manager.ts` | Ignore noninteractive (`sessionUi.interactive === false`) sessions to suppress duplicate upstream background notices. |
 | `src/app/stores/settings-store.ts` | Add Autopilot setting getters/setters (for example `showAutopilotJobs`). |
 | `src/bot/menus/settings-menu.ts` | Add the Autopilot job updates toggle to `/settings`. |
 | `src/bot/menus/session-browser-menu.ts` | Shared renderer/deletion rows for `/sessions` and `/recent`; old selection-menu modules delegate to it. |

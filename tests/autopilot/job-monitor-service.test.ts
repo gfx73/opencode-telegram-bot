@@ -1,11 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { parseAutopilotConfig } from "../../src/autopilot/config.js";
 import { JobMonitorService } from "../../src/autopilot/job-monitor-service.js";
 import { AutopilotJobsStateStore, jobStateKey } from "../../src/autopilot/job-store.js";
-import { isAutopilotJobSession } from "../../src/autopilot/job-session-registry.js";
-import { clearAutopilotJobSessionsForTests } from "../../src/autopilot/job-session-registry.js";
 import type { AutopilotConfig, NotifyMode } from "../../src/autopilot/types.js";
 import {
   FakeTelegramApi,
@@ -34,16 +32,11 @@ interface Harness {
 
 const cleanups: Array<() => Promise<void>> = [];
 
-beforeEach(() => {
-  clearAutopilotJobSessionsForTests();
-});
-
 afterEach(async () => {
   while (cleanups.length > 0) {
     const cleanup = cleanups.pop();
     if (cleanup) await cleanup();
   }
-  clearAutopilotJobSessionsForTests();
 });
 
 async function createHarness(
@@ -154,7 +147,6 @@ describe("JobMonitorService streaming and final delivery", () => {
     expect(entry?.lastSeq).toBe(3);
     expect(entry?.eventOffset).toBe((await fs.stat(paths.eventsPath)).size);
     expect(entry?.messageIds["text:b1"]).toBe(1000);
-    expect(isAutopilotJobSession("ses_root")).toBe(true);
 
     // New events are followed live; final notifies exactly once.
     await fs.appendFile(
@@ -215,37 +207,6 @@ describe("JobMonitorService streaming and final delivery", () => {
       jobs: Record<string, { finalDelivered: boolean }>;
     };
     expect(persisted.jobs[key]?.finalDelivered).toBe(true);
-  });
-
-  it("registers child session ids from journal subagent events", async () => {
-    const h = await createHarness();
-    const jobId = "subagent-job";
-    await writeJob({
-      jobsDir: h.project.jobsDir,
-      jobId,
-      json: baseJob({ session_id: "ses_root" }),
-      repo: h.project.root,
-      events: [
-        makeJournalEvent(jobId, {
-          seq: 1,
-          kind: "subagent_start",
-          data: {
-            subagent_id: "ses_child",
-            parent_session_id: "ses_root",
-            root_session_id: "ses_root",
-            description: "Review diff",
-          },
-        }),
-        makeJournalEvent(jobId, {
-          seq: 2,
-          kind: "final",
-          data: { status: "changed", phase: "pr_opened", elapsed_seconds: 3, summary: "Done" },
-        }),
-      ],
-    });
-    await h.tick();
-    expect(isAutopilotJobSession("ses_root")).toBe(true);
-    expect(isAutopilotJobSession("ses_child")).toBe(true);
   });
 
   it("supports multi-project jobs with distinct labels and state keys", async () => {
@@ -758,7 +719,6 @@ describe("JobMonitorService notify off, filters, and serialization", () => {
     await h.tick();
     expect(h.api.calls).toHaveLength(0);
     expect(h.stateStore.getEntry(key)?.ignored).toBe(true);
-    expect(isAutopilotJobSession("ses_off")).toBe(true);
   });
 
   it("suppresses all Telegram delivery while the global setting is off and resumes when on", async () => {
@@ -789,8 +749,6 @@ describe("JobMonitorService notify off, filters, and serialization", () => {
     await h.tick();
     expect(h.api.calls).toHaveLength(0);
     expect(h.stateStore.entries()).toHaveLength(0);
-    // Session suppression still registers while notifications are paused.
-    expect(isAutopilotJobSession("ses_global")).toBe(true);
 
     suppressed = false;
     h.setNow(h.nowRef.value + 1000);

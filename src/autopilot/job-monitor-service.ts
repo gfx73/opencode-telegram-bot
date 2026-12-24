@@ -27,10 +27,6 @@ import {
   JobRenderer,
   type JobRendererApi,
 } from "./job-renderer.js";
-import {
-  registerAutopilotJobSessionsFromEvent,
-  registerAutopilotJobSessionsFromJob,
-} from "./job-session-registry.js";
 
 const JOB_STATE_WRITE_DEBOUNCE_MS = 500;
 const WATCH_DEBOUNCE_MS = 250;
@@ -414,7 +410,6 @@ export class JobMonitorService {
     const renderer = this.createRenderer(job, entry, mode, true);
     const read = await this.readAllEvents(job, 0, 0);
     for (const event of read.events) {
-      registerAutopilotJobSessionsFromEvent(event);
       await renderer.applyEvent(event, nowMs);
     }
     entry.lastSeq = read.lastSeq;
@@ -494,7 +489,6 @@ export class JobMonitorService {
         const replay = await this.readAllEvents(job, 0, 0);
         for (const event of replay.events) {
           if (event.seq > entry.lastSeq) continue;
-          registerAutopilotJobSessionsFromEvent(event);
           await renderer.applyEvent(event, nowMs);
         }
         renderer.setSilentReplay(false);
@@ -534,7 +528,6 @@ export class JobMonitorService {
     }
 
     for (const event of read.events) {
-      registerAutopilotJobSessionsFromEvent(event);
       await renderer.applyEvent(event, nowMs);
     }
 
@@ -585,7 +578,6 @@ export class JobMonitorService {
     if (!this.matchesFilters(job, mode)) {
       return;
     }
-    registerAutopilotJobSessionsFromJob(job);
     if (this.isNotificationsSuppressed?.() === true) {
       // Global `/settings` switch: keep scanning/session suppression but pause
       // all Telegram delivery. Per-job `notify: off` is still handled below.

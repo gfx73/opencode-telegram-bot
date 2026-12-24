@@ -11,7 +11,6 @@ integration (M1):
 - `job-store.ts` discovers projects/jobs with realpath containment and persists delivery state.
 - `job-renderer.ts` implements `full`/`compact`/`slim`/`off` modes via upstream Telegram primitives.
 - `job-monitor-service.ts` reconciles/watches jobs and serializes per-job delivery.
-- `job-session-registry.ts` suppresses upstream permission/question/background notices for job sessions.
 - Upstream files carry `// autopilot hook` comments where M1–M3 attach to the
   bot: config, app container/startup, bot index, commands and routers,
   background session manager, settings store, and settings menu.

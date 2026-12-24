@@ -1,5 +1,5 @@
 import { getDeleteCompactProgressOnFinish } from "../../../app/stores/settings-store.js";
-import { isAutopilotJobSession } from "../../../autopilot/job-session-registry.js";
+import { isSessionNonInteractive } from "../../../app/services/session-metadata-cache.js";
 import type { AppContainer } from "../../../app/bootstrap/app-container.js";
 import { logger } from "../../../utils/logger.js";
 import type { PermissionRequest } from "../../../app/types/permission.js";
@@ -48,8 +48,11 @@ async function presentQuestion(
   generation: number | null,
 ): Promise<void> {
   const { questionManager } = deps;
-  if (isAutopilotJobSession(sessionId) || isAutopilotJobSession(getFollowedSessionId(deps, sessionId))) {
-    logger.debug(`[Bot] Ignoring question for Autopilot job session: session=${sessionId}`);
+  const followedSessionId = getFollowedSessionId(deps, sessionId);
+  if (isSessionNonInteractive(sessionId) || isSessionNonInteractive(followedSessionId)) {
+    logger.debug(
+      `[Bot] Ignoring question for noninteractive session: session=${sessionId}, followed=${followedSessionId}`,
+    );
     return;
   }
   if (!deps.policy.getDestination(sessionId)) {
@@ -57,7 +60,7 @@ async function presentQuestion(
     return;
   }
 
-  if (!deps.policy.isForegroundSession(getFollowedSessionId(deps, sessionId))) {
+  if (!deps.policy.isForegroundSession(followedSessionId)) {
     return;
   }
 
@@ -175,8 +178,11 @@ async function presentPermission(
 ): Promise<void> {
   const { runtime, policy, interactionManager, permissionManager } = deps;
   const sessionId = request.sessionID;
-  if (isAutopilotJobSession(sessionId) || isAutopilotJobSession(getFollowedSessionId(deps, sessionId))) {
-    logger.debug(`[Bot] Ignoring permission request for Autopilot job session: session=${sessionId}`);
+  const followedSessionId = getFollowedSessionId(deps, sessionId);
+  if (isSessionNonInteractive(sessionId) || isSessionNonInteractive(followedSessionId)) {
+    logger.debug(
+      `[Bot] Ignoring permission request for noninteractive session: session=${sessionId}, followed=${followedSessionId}`,
+    );
     return;
   }
   const destination = policy.getDestination(sessionId);
@@ -185,7 +191,6 @@ async function presentPermission(
     return;
   }
 
-  const followedSessionId = getFollowedSessionId(deps, sessionId);
   const isSubagent = followedSessionId !== sessionId;
   if (!policy.isForegroundSession(followedSessionId)) {
     return;

@@ -8,6 +8,7 @@ import { promptAttachment } from "../managers/prompt-attachment-manager.js";
 import { opencodeClient } from "../../opencode/client.js";
 import { logger } from "../../utils/logger.js";
 import { isExpectedOpencodeUnavailableError } from "../../utils/opencode-error.js";
+import { rememberSessionMetadata } from "./session-metadata-cache.js";
 import type { SessionInfo } from "../types/session.js";
 
 export type { SessionInfo };
@@ -55,6 +56,7 @@ export async function fetchSessionTitle(session: SessionInfo): Promise<string> {
     });
 
     if (!error && data) {
+      rememberSessionMetadata(data);
       return data.title;
     }
 

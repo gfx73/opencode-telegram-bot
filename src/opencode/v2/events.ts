@@ -82,6 +82,7 @@ interface SessionState {
   projectID?: string;
   parentID?: string;
   title?: string;
+  metadata?: NonNullable<Session["metadata"]>;
   created?: number;
   executionEnd?: { time: number; error?: string };
 }
@@ -148,6 +149,7 @@ export function createV2EventTranslator(options: V2EventTranslatorOptions = {}) 
       projectID: state.projectID ?? "",
       directory: state.directory ?? "",
       ...(state.parentID ? { parentID: state.parentID } : {}),
+      ...(state.metadata !== undefined ? { metadata: state.metadata } : {}),
       title: state.title ?? "",
       version: "v2",
       time: { created: state.created ?? now, updated: now },
@@ -311,12 +313,16 @@ export function createV2EventTranslator(options: V2EventTranslatorOptions = {}) 
 
       case "session.created": {
         const data = event.data;
+        const metadata = (data as { metadata?: unknown }).metadata;
         sessions.set(data.sessionID, {
           ...sessions.get(data.sessionID),
           directory: data.location.directory,
           projectID: data.projectID,
           ...(data.parentID ? { parentID: data.parentID } : {}),
           ...(data.title ? { title: data.title } : {}),
+          ...(metadata !== undefined
+            ? { metadata: metadata as NonNullable<Session["metadata"]> }
+            : {}),
           created,
         });
         return [

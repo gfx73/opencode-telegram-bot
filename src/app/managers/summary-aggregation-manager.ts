@@ -1,6 +1,6 @@
 import { Event, ToolState } from "@opencode-ai/sdk/v2";
 import type { Bot } from "grammy";
-import { isAutopilotJobSession } from "../../autopilot/job-session-registry.js";
+import { isSessionNonInteractive, rememberSessionMetadata } from "../services/session-metadata-cache.js";
 import type { CodeFileData } from "../formatters/summary-formatter.js";
 import {
   formatPatchFileLine,
@@ -1664,6 +1664,7 @@ export class SummaryAggregator {
       type: "session.created" | "session.updated";
     },
   ): void {
+    rememberSessionMetadata(event.properties.info);
     if (!this.currentSessionId) {
       return;
     }
@@ -3149,7 +3150,11 @@ export class SummaryAggregator {
     },
   ): void {
     const { id, sessionID, questions } = event.properties;
-    if (isAutopilotJobSession(sessionID)) {
+    if (
+      isSessionNonInteractive(sessionID) ||
+      isSessionNonInteractive(this.getRootSessionId(sessionID))
+    ) {
+      logger.debug(`[Aggregator] Ignoring question.asked for noninteractive session: ${sessionID}`);
       return;
     }
     const isTrackedChild = this.isTrackedChildSession(sessionID);
@@ -3254,7 +3259,13 @@ export class SummaryAggregator {
     },
   ): void {
     const request = event.properties;
-    if (isAutopilotJobSession(request.sessionID)) {
+    if (
+      isSessionNonInteractive(request.sessionID) ||
+      isSessionNonInteractive(this.getRootSessionId(request.sessionID))
+    ) {
+      logger.debug(
+        `[Aggregator] Ignoring permission.asked for noninteractive session: ${request.sessionID}`,
+      );
       return;
     }
 

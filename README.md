@@ -4,9 +4,10 @@
 > [`gfx73/opencode-telegram-bot`](https://github.com/gfx73/opencode-telegram-bot) of
 > [`grinev/opencode-telegram-bot`](https://github.com/grinev/opencode-telegram-bot),
 > pinned at upstream `v0.31.0` (`3841f74`). It keeps the upstream license and adds
-> Autopilot job journal integration under `src/autopilot/`. See
-> [docs/fork.md](docs/fork.md) for provenance, upstream sync, fork release/pinning,
-> and M1 hook points.
+> Autopilot job journal integration under `src/autopilot/`. Session metadata
+> (`sessionUi.interactive === false`) marks noninteractive sessions whose prompts
+> and background notices the bot ignores. See [docs/fork.md](docs/fork.md) for
+> provenance, upstream sync, fork release/pinning, and M1 hook points.
 
 [![npm version](https://img.shields.io/npm/v/@grinev/opencode-telegram-bot)](https://www.npmjs.com/package/@grinev/opencode-telegram-bot)
 [![npm downloads](https://img.shields.io/npm/dm/@grinev/opencode-telegram-bot)](https://www.npmjs.com/package/@grinev/opencode-telegram-bot)
