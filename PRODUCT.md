@@ -47,6 +47,7 @@ No public inbound ports are required for normal usage.
 
 - Fetch last N sessions (name + date)
 - Search the current project's root sessions by title or ID in `/sessions`, with paginated results and the attached-session marker
+- `/sessions` and `/recent` share one unified session browser: root sessions are grouped using the optional `sessionUi` metadata contract (tasks nest under their origin chat, manual tasks stay root rows, unresolved origins show an `orphan` tag, subagents are hidden), with status glyphs, tags/chips and pagination in both scopes
 - Select an existing session, show the last user input as a quote and the last assistant reply in full (plus the newest input still waiting for its reply), then follow its live updates
 - Browse up to `SESSIONS_LIST_LIMIT` recent root sessions across projects and git worktrees with running, idle, unread reply, question and permission status (a question or permission request a subagent is waiting on counts for its root session); each session carries one leading symbol, and the unread-reply bell takes the place of ordinary idle only, stays recorded while the session is busy, survives restarts and checks replies against OpenCode so answers that arrived while the bot was offline count; select one to switch project and follow it, including after detach, and the bell clears once that session's latest reply has been sent to the chat
 - Switching to an existing session adopts the agent, model, and variant it last ran with
@@ -157,8 +158,8 @@ Current command set:
 - `/new` - create a new session
 - `/abort` - stop the current task and, on OpenCode V2, pause an active session goal even between turns; the reply names the pause only when one happened or the pause itself failed, and never calls a failed pause a success. Background operations OpenCode keeps running stay followed, and the success reply then says how many keep running in place of "No more messages from this run will be sent": each background command and each subagent card still running counts once, a nested launch inside its card, the same number in compact and full mode
 - `/detach` - detach the bot from the current session without stopping it; messages waiting for its running task stay with it and reach it as if the bot had stayed attached (no buttons, withdrawn only by `/abort` there or `/opencode_stop`); a later command or prompt HTTP failure for that session is not posted to chat unless the bot has re-attached to it
-- `/sessions` - browse, search and switch sessions in the current project
-- `/recent` - show recent sessions across projects and worktrees with their status, including a bell for a reply the chat has not shown yet, and switch directly to one. Sessions in filtered folders stay out and do not count toward the limit, even when followed
+- `/sessions` - browse, search and switch sessions in the current project in the unified session browser (status glyphs, task grouping from `sessionUi`, tags, delete action)
+- `/recent` - show recent sessions across projects and worktrees in the same unified browser with their status, including a bell for a reply the chat has not shown yet, and switch directly to one. Sessions in filtered folders stay out and do not count toward the limit, even when followed
 - `/messages` - browse user messages in the current session
 - `/projects` - show and switch projects
 - `/worktree` - show and switch existing git worktrees for the current repository

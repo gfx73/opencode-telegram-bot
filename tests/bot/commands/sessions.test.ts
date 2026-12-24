@@ -25,6 +25,7 @@ const mocked = vi.hoisted(() => ({
   } as { id: string; worktree: string; name?: string } | null,
   currentSession: null as { id: string; title: string; directory: string } | null,
   sessionListMock: vi.fn(),
+  experimentalSessionListMock: vi.fn(),
   listProjectRootsMock: vi.fn(),
   fileListMock: vi.fn(),
   sessionGetMock: vi.fn(),
@@ -68,6 +69,7 @@ vi.mock("../../../src/opencode/client.js", () => ({
     session: { listProjectRoots: mocked.listProjectRootsMock },
   },
   opencodeClient: {
+    experimental: { session: { list: mocked.experimentalSessionListMock } },
     session: {
       list: mocked.sessionListMock,
       get: mocked.sessionGetMock,
@@ -258,6 +260,8 @@ describe("bot/commands/sessions", () => {
     mocked.currentSession = null;
 
     mocked.sessionListMock.mockReset();
+    mocked.experimentalSessionListMock.mockReset();
+    mocked.experimentalSessionListMock.mockResolvedValue({ data: [], error: null });
     mocked.listProjectRootsMock.mockReset();
     mocked.fileListMock.mockReset().mockResolvedValue({ data: [], error: undefined });
     mocked.sessionGetMock.mockReset();
@@ -726,6 +730,121 @@ describe("bot/commands/sessions", () => {
 
     expect(mocked.sessionListMock).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith(t("bot.session_busy"));
+  });
+
+  it("renders a shared browser with task nesting, tags and statuses for /sessions", async () => {
+    mocked.sessionListMock.mockResolvedValue({
+      data: [
+        {
+          id: "ses_chat",
+          title: "Chat root",
+          directory: "/repo",
+          projectID: "project-1",
+          time: { created: 100, updated: 300 },
+        },
+        {
+          id: "task-1",
+          title: "Queued task",
+          directory: "/repo",
+          projectID: "project-1",
+          time: { created: 100, updated: 200 },
+          metadata: { sessionUi: { origin: "ses_chat", tags: ["queue"] } },
+        },
+      ],
+      error: null,
+    });
+    mocked.sessionStatusMock.mockResolvedValue({ data: { "task-1": { type: "busy" } }, error: null });
+
+    const ctx = createCommandContext();
+    await sessionsCommand(ctx as never, createDeps());
+
+    const rows = getKeyboardButtons(ctx);
+    expect(rows[1]?.[0]).toMatchObject({ callback_data: "session:ses_chat" });
+    expect(rows[1]?.[0]?.text).toContain("Chat root");
+    expect(rows[2]?.[0]).toMatchObject({ callback_data: "session:task-1" });
+    expect(rows[2]?.[0]?.text).toContain("↳");
+    expect(rows[2]?.[0]?.text).toContain("Queued task");
+    expect(rows[2]?.[0]?.text).toContain("#queue");
+    expect(rows[2]?.[0]?.text).toContain("⏳");
+    const metadata = container.interactionManager.getSnapshot()?.metadata;
+    expect(metadata).toMatchObject({
+      menuKind: "session",
+      scope: "project",
+      sessionIds: ["ses_chat", "task-1"],
+      directories: ["/repo", "/repo"],
+    });
+    expect(metadata?.sessionDirectories).toEqual(
+      new Map([
+        ["ses_chat", "/repo"],
+        ["task-1", "/repo"],
+      ]),
+    );
+  });
+
+  it("handles a unified browser page callback for the recent menu", async () => {
+    mocked.experimentalSessionListMock.mockResolvedValue({
+      data: [
+        {
+          id: "ses_chat",
+          title: "Chat root",
+          directory: "/repo",
+          project: null,
+          time: { created: 100, updated: 300 },
+        },
+        {
+          id: "task-1",
+          title: "Queued task",
+          directory: "/repo",
+          project: null,
+          time: { created: 100, updated: 200 },
+          metadata: { sessionUi: { origin: "ses_chat", tags: ["queue"] } },
+        },
+      ],
+      error: null,
+    });
+    startInteractionForTest(container.interactionManager, {
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: {
+        menuKind: "recent",
+        messageId: 456,
+        scope: "all",
+        sessionIds: ["old"],
+        directories: ["/old"],
+      },
+    });
+
+    const ctx = createCallbackContext("session:page:0", 456);
+    const handled = await handleSessionSelect(ctx, createDeps());
+
+    expect(handled).toBe(true);
+    expect(mocked.experimentalSessionListMock).toHaveBeenCalledWith({ roots: true, limit: 11 });
+    expect(ctx.editMessageText).toHaveBeenCalledTimes(1);
+    const [text, options] = defined(
+      (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
+    ) as [string, { reply_markup: { inline_keyboard: Array<Array<{ text?: string; callback_data?: string }>> } }];
+    expect(text).toContain(t("recent.heading"));
+    const rows = options.reply_markup.inline_keyboard;
+    expect(rows[0]?.[0]).toMatchObject({ callback_data: "recent:0" });
+    expect(rows[0]?.[0]?.text).toContain("Chat root");
+    expect(rows[1]?.[0]).toMatchObject({ callback_data: "recent:1" });
+    expect(rows[1]?.[0]?.text).toContain("↳");
+    expect(rows[1]?.[0]?.text).toContain("#queue");
+    expect(rows[1]?.[1]?.callback_data).toMatch(/^autopilot:sdel:ask:/);
+    const metadata = container.interactionManager.getSnapshot()?.metadata;
+    expect(metadata).toMatchObject({
+      menuKind: "recent",
+      scope: "all",
+      sessionIds: ["ses_chat", "task-1"],
+      directories: ["/repo", "/repo"],
+    });
+    expect(metadata?.sessionDirectories).toEqual(
+      new Map([
+        ["ses_chat", "/repo"],
+        ["task-1", "/repo"],
+      ]),
+    );
+    expect(typeof metadata?.sessionDeleteRevision).toBe("string");
   });
 
   it("handles next-page callback and renders second page with prev button", async () => {

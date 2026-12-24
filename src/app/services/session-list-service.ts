@@ -16,7 +16,7 @@ export type SessionListItem = {
   id: string;
   title: string;
   directory: string;
-  time: { created: number };
+  time: { created: number; updated?: number };
   metadata?: unknown;
   sessionUi?: SessionUiMetadata | null;
 };
@@ -53,6 +53,26 @@ function toSessionListItem(session: Session): SessionListItem {
   return withSessionUiMetadata(session);
 }
 
+export async function loadProjectRootSessions(
+  project: ProjectInfo,
+  wanted: number,
+): Promise<SessionListItem[]> {
+  if (isFilteredGlobalProjectGroup(project)) {
+    return (await loadEligibleGlobalSessions(wanted)).map(toSessionListItem);
+  }
+  const loaded = await collectFromPresentFolders(
+    async (limit) => {
+      const { data, error } = await listProjectSessions(project, limit);
+      if (error || !data) throw error || new Error("No data received from server");
+      return data;
+    },
+    (session) => session.directory,
+    wanted,
+    hasProjectFolderFilter() ? (directory) => !isProjectFolderAllowed(directory) : undefined,
+  );
+  return loaded.map(toSessionListItem);
+}
+
 export async function loadSessionPage(
   project: ProjectInfo,
   page: number,
@@ -60,22 +80,7 @@ export async function loadSessionPage(
 ): Promise<SessionPage> {
   const start = page * pageSize;
   const end = start + pageSize;
-  let sessions: SessionListItem[];
-  if (isFilteredGlobalProjectGroup(project)) {
-    sessions = (await loadEligibleGlobalSessions(end + 1)).map(toSessionListItem);
-  } else {
-    const loaded = await collectFromPresentFolders(
-      async (limit) => {
-        const { data, error } = await listProjectSessions(project, limit);
-        if (error || !data) throw error || new Error("No data received from server");
-        return data;
-      },
-      (session) => session.directory,
-      end + 1,
-      hasProjectFolderFilter() ? (directory) => !isProjectFolderAllowed(directory) : undefined,
-    );
-    sessions = loaded.map(toSessionListItem);
-  }
+  const sessions = await loadProjectRootSessions(project, end + 1);
   const pagedSessions = sessions.slice(start, end);
   const hasNext = sessions.length > end;
   logger.debug(

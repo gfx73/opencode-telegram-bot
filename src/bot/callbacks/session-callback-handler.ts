@@ -21,7 +21,9 @@ import {
   hasProjectFolderFilter,
   isProjectFolderAllowed,
 } from "../../app/services/project-folder-filter.js";
-import { loadSessionPage, searchSessions } from "../../app/services/session-list-service.js";
+import { searchSessions } from "../../app/services/session-list-service.js";
+import { loadSessionBrowserPage } from "../../app/services/session-browser-service.js";
+import { loadSessionStatuses } from "../../app/services/session-status-service.js";
 import {
   isFilteredGlobalProjectGroup,
   isGlobalRootSession,
@@ -67,7 +69,9 @@ import {
 } from "../../app/services/session-pick-reply.js";
 import type { QuotedNotification } from "../../app/services/quoted-notification.js";
 import {
-  buildSessionSelectionMenuView,
+  buildSessionBrowserMenuView,
+} from "../menus/session-browser-menu.js";
+import {
   parseBackgroundSessionCallback,
   parseSessionIdCallback,
   parseSessionPageCallback,
@@ -118,7 +122,14 @@ async function loadSessionSearchView(query: string, page: number, isCurrent: () 
   const project = getCurrentProject();
   if (!project) throw new Error("Project no longer selected");
   const sessions = await searchSessions(project, query, isCurrent);
-  const view = buildSessionSearchView(sessions, query, page, config.bot.sessionsListLimit);
+  const statuses = await loadSessionStatuses(sessions);
+  const view = buildSessionSearchView(
+    sessions,
+    query,
+    page,
+    config.bot.sessionsListLimit,
+    statuses,
+  );
   return {
     ...view,
     metadata: {
@@ -612,8 +623,16 @@ export async function handleSessionSelect(
 
   const page = parseSessionPageCallback(callbackQuery.data);
   const sessionId = parseSessionIdCallback(callbackQuery.data);
+  const activeBefore = deps.interactionManager.getSnapshot();
+  const pageMenuKind =
+    page !== null &&
+    activeBefore?.kind === "inline" &&
+    activeBefore.metadata.menuKind === "recent" &&
+    activeBefore.metadata.messageId === callbackQuery.message?.message_id
+      ? "recent"
+      : "session";
 
-  const isActiveMenu = await ensureActiveInlineMenu(ctx, "session", deps);
+  const isActiveMenu = await ensureActiveInlineMenu(ctx, pageMenuKind, deps);
   if (!isActiveMenu) {
     return true;
   }
@@ -621,35 +640,48 @@ export async function handleSessionSelect(
   try {
     const currentProject = getCurrentProject();
 
-    if (!currentProject) {
-      deps.resetInteractions("session_select_project_missing");
-      await alert(ctx, "sessions.select_project_first");
-      return true;
-    }
-
     if (page !== null) {
+      const scope =
+        pageMenuKind === "recent" || activeBefore?.metadata.scope === "all"
+          ? "all"
+          : "project";
+      if (scope === "project" && !currentProject) {
+        deps.resetInteractions("session_select_project_missing");
+        await alert(ctx, "sessions.select_project_first");
+        return true;
+      }
       try {
         const pageSize = config.bot.sessionsListLimit;
-        const pageData = await loadSessionPage(currentProject, page, pageSize);
-        if (pageData.sessions.length === 0) {
+        const pageData = await loadSessionBrowserPage({
+          scope,
+          ...(scope === "project" ? { project: currentProject } : {}),
+          page,
+          pageSize,
+        });
+        if (pageData.rows.length === 0) {
           await ctx.answerCallbackQuery({ text: t("sessions.page_empty_callback") });
           return true;
         }
 
-        const { text, keyboard, deleteRevision } = buildSessionSelectionMenuView(pageData, pageSize);
-        appendInlineMenuCancelButton(keyboard, "session");
+        const { text, keyboard, deleteRevision } = buildSessionBrowserMenuView(pageData);
+        appendInlineMenuCancelButton(keyboard, scope === "all" ? "recent" : "session");
         await ctx.answerCallbackQuery();
         await ctx.editMessageText(text, {
           reply_markup: keyboard,
         });
         const active = deps.interactionManager.getSnapshot();
         if (
-          active?.kind === "inline" && active.metadata.messageId === callbackQuery.message?.message_id
+          active?.kind === "inline" &&
+          active.metadata.messageId === callbackQuery.message?.message_id
         ) {
+          const rows = pageData.rows;
           deps.interactionManager.transition({
             metadata: {
               ...active.metadata,
-              sessionDirectories: bindSessionDirectories(pageData.sessions),
+              scope,
+              sessionIds: rows.map(({ session }) => session.id),
+              directories: rows.map(({ session }) => session.directory),
+              sessionDirectories: bindSessionDirectories(rows.map(({ session }) => session)),
               // autopilot hook: bind rendered delete rows to the active menu state (M4).
               sessionDeleteRevision: deleteRevision,
             },
@@ -660,6 +692,12 @@ export async function handleSessionSelect(
         await ctx.answerCallbackQuery({ text: t("sessions.page_load_error_callback") });
       }
 
+      return true;
+    }
+
+    if (!currentProject) {
+      deps.resetInteractions("session_select_project_missing");
+      await alert(ctx, "sessions.select_project_first");
       return true;
     }
 

@@ -38,8 +38,10 @@ The bot reads an optional, generic UI hint contract from session metadata:
 - Metadata is untrusted: unknown fields and invalid values are ignored. A missing
   or non-object `sessionUi` means an ordinary session (`null`); any plain object,
   even `{}`, marks the session as carrying the contract in list views.
-- The contract is optional and no bot behaviour requires it yet; session list
-  rows expose the raw `metadata` and parsed `sessionUi` for UI consumers.
+- `/sessions` and `/recent` both read this contract through the shared session
+  browser: valid `sessionUi` rows are task sessions, tasks with `origin` nest
+  under their origin chat, tasks without `origin` stay as root task rows, and a
+  missing/non-chat origin becomes an orphan root task tagged `orphan`.
 
 ## Upstream sync
 
@@ -247,6 +249,32 @@ slash command and no automatic retention or cleanup.
   `tests/autopilot/session-delete.test.ts` and
   `tests/autopilot/session-delete-i18n.test.ts`.
 
+## Unified session browser
+
+`/sessions` (current project scope) and `/recent` (all allowed projects scope)
+now share one browser service and renderer:
+
+- `src/app/services/session-browser-service.ts` loads root sessions
+  (`parentID == null`) for the selected scope, preserves the project filter /
+  virtual-directory fallback and present-folder behavior, and builds rows with
+  `session`, `kind` (`chat` / `task` / `root_task`), `depth`, `status`
+  (running/question/permission/unread/idle), `tags` (from `sessionUi.tags`,
+  plus `orphan` when a task's origin cannot be resolved to an allowed root
+  chat) and `readOnly: false`.
+- Origin tasks render as flat, indented rows directly under their chat, newest
+  first; tasks whose origin is not among loaded chats are looked up once with
+  `session.get` and either included as a chat group or shown as orphan root
+  rows. Manual root tasks stay root rows and subagents are never rows.
+- `src/bot/menus/session-browser-menu.ts` renders the same inline keyboard for
+  both scopes (status glyphs, tags/chips, indentation, delete buttons, paging
+  via `session:page:<n>`). `/sessions` keeps search and `session:<id>`
+  callbacks; `/recent` keeps `recent:<index>` callbacks and switches to the
+  session's project before previewing/selecting. `/recent` pagination also
+  uses `session:page:<n>` while the active menu is `recent`.
+- `src/app/services/session-status-service.ts` holds the shared status
+  computation so both scopes show the same running/question/permission/unread
+  indicators with per-folder failure fallback.
+
 ## M1 hook points
 
 | File | Hook |
@@ -261,8 +289,9 @@ slash command and no automatic retention or cleanup.
 | `src/app/managers/background-session-manager.ts` | Ignore job root/child sessions to suppress duplicate upstream background notices. |
 | `src/app/stores/settings-store.ts` | Add Autopilot setting getters/setters (for example `showAutopilotJobs`). |
 | `src/bot/menus/settings-menu.ts` | Add the Autopilot job updates toggle to `/settings`. |
-| `src/bot/menus/session-selection-menu.ts` | Register rendered `/sessions` and search delete rows and append delete buttons. |
-| `src/bot/menus/recent-selection-menu.ts` | Register rendered `/recent` delete rows and append delete buttons. |
+| `src/bot/menus/session-browser-menu.ts` | Shared renderer/deletion rows for `/sessions` and `/recent`; old selection-menu modules delegate to it. |
+| `src/bot/menus/session-selection-menu.ts` | Delegate `/sessions` and search views to the shared browser renderer; keep background open button helpers. |
+| `src/bot/menus/recent-selection-menu.ts` | Delegate `/recent` rendering to the shared browser renderer. |
 | `src/bot/commands/sessions-command.ts` | Bind the rendered session delete revision to inline menu metadata. |
 | `src/bot/callbacks/session-callback-handler.ts` | Bind delete revisions for paginated `/sessions` and search result menus. |
 | `src/bot/commands/recent-command.ts` | Bind the rendered recent delete revision to inline menu metadata. |
