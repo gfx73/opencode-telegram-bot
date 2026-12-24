@@ -102,7 +102,7 @@ export const zh: I18nDictionary = {
     "⚠️ 活动会话与所选项目不匹配，因此已重置。使用 /sessions 选择一个会话，或 /new 创建新会话。",
   "bot.prompt_send_error": "向 OpenCode 发送请求失败。",
   "bot.project_folder_missing":
-    "🚫 项目文件夹已不存在：{path}。请在 /projects 中选择其他项目。",
+    "🚫 项目文件夹已不存在：{path}。打开 /projects 切换到其他项目。",
   "bot.project_folder_missing_worktree":
     "🚫 项目文件夹已不存在：{path}。请在 /worktree 中选择其他 worktree。",
   "bot.session_error": "🔴 OpenCode 返回错误：{message}",
@@ -213,8 +213,10 @@ export const zh: I18nDictionary = {
   "sessions.empty_filtered": "📭 未找到会话。\n\n请通过 /projects 选择其他项目。",
   "sessions.select": "请选择一个会话：",
   "sessions.read_only_badge": "只读",
+  "sessions.browser.task": "任务",
+  "sessions.browser.legend": "聊天行会打开聊天；↳ {task} 是上方聊天下的任务；[{task}] 是独立任务。",
   "readonly.session_blocked":
-    "🔒 由于文件夹已不存在，此会话为只读；可以查看历史，但无法继续。",
+    "🔒 由于文件夹已不存在，此会话为只读；可以查看历史，但无法继续。请在 /projects 中切换到其他项目。",
   "sessions.select_page": "请选择一个会话（第 {page} 页）：",
   "sessions.fetch_error": "🔴 OpenCode 服务器不可用，或加载会话时发生错误。",
   "sessions.select_project_first": "🔴 未选择项目。使用 /projects。",
@@ -800,6 +802,8 @@ export const zh: I18nDictionary = {
   "goal.reason.none_set": "尚未设置目标。",
   "goal.reason.objective_limit": "目标描述最多为 {limit} 个字符（当前为 {count} 个）。",
   "sessions.delete.button": "🗑 删除",
+  "sessions.delete.menu_button": "🗑 删除会话",
+  "sessions.delete.picker_title": "🗑 选择要删除的会话：",
   "sessions.delete.confirm.text": "⚠️ 删除会话“{title}”？\n\n该会话及其全部历史将被永久删除，此操作无法撤销。",
   "sessions.delete.confirm.button": "🗑 永久删除",
   "sessions.delete.success": "🗑 已删除会话：{title}",

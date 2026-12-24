@@ -11,25 +11,61 @@ export type FolderPresence = "present" | "missing" | "unknown";
 /** The global project of non-git folders; it is never a folder that can vanish. */
 const GLOBAL_PROJECT_FOLDER = "/";
 
-// The folder's own listing failed with a 500, the server's answer for a folder it cannot resolve.
-const SERVER_ERROR = "server_error";
+// The folder listing failed in a way the server uses for a folder it cannot resolve:
+// a 404/NotFoundError on newer servers, or a 500 where the folder lookup is undeclared.
+const UNRESOLVED_FOLDER = "unresolved_folder";
 const OTHER_FAILURE = "other_failure";
 
-type FolderListing = string[] | typeof SERVER_ERROR | typeof OTHER_FAILURE;
+type FolderListing = string[] | typeof UNRESOLVED_FOLDER | typeof OTHER_FAILURE;
 
 // Server paths are read in the server's style, which may differ from the bot's (Docker).
 function pathStyleOf(folder: string): typeof path.win32 | typeof path.posix {
   return /^[a-zA-Z]:[\\/]/.test(folder) || /^\\\\/.test(folder) ? path.win32 : path.posix;
 }
 
-function isServerError(error: unknown): boolean {
-  if (!(error instanceof Error) || error.name !== "ClientError") {
+function errorStatus(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null) {
+    return undefined;
+  }
+  const record = error as { status?: unknown; data?: unknown; cause?: unknown };
+  if (typeof record.status === "number") {
+    return record.status;
+  }
+  if (typeof record.data === "object" && record.data !== null) {
+    const status = (record.data as { status?: unknown }).status;
+    if (typeof status === "number") {
+      return status;
+    }
+  }
+  if (typeof record.cause === "object" && record.cause !== null) {
+    const status = (record.cause as { status?: unknown }).status;
+    if (typeof status === "number") {
+      return status;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether a failed folder listing means the server could not resolve the folder.
+ * OpenCode V2 answers a deleted directory with HTTP 404; the adapter exposes that as
+ * the V1-shaped plain `{ name: "NotFoundError" }` object, and some servers answer an
+ * undeclared lookup failure with a 500 `ClientError`.
+ */
+function isUnresolvedFolderError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
     return false;
   }
-  const { reason, cause } = error as Error & { reason?: unknown; cause?: unknown };
-  return (
-    reason === "UnexpectedStatus" && (cause as { status?: unknown } | undefined)?.status === 500
-  );
+  const record = error as { name?: unknown; reason?: unknown };
+  const name = typeof record.name === "string" ? record.name : "";
+  if (name === "NotFoundError" || name.endsWith("NotFoundError")) {
+    return true;
+  }
+  const status = errorStatus(error);
+  if (status === 404) {
+    return true;
+  }
+  return name === "ClientError" && record.reason === "UnexpectedStatus" && status === 500;
 }
 
 async function listFolder(folder: string): Promise<FolderListing> {
@@ -38,7 +74,7 @@ async function listFolder(folder: string): Promise<FolderListing> {
     return data;
   }
   logger.debug(`[FolderPresence] Listing failed for ${folder}:`, error);
-  return isServerError(error) ? SERVER_ERROR : OTHER_FAILURE;
+  return isUnresolvedFolderError(error) ? UNRESOLVED_FOLDER : OTHER_FAILURE;
 }
 
 function namesMatch(pathStyle: typeof path.win32 | typeof path.posix, left: string, right: string) {
@@ -47,8 +83,9 @@ function namesMatch(pathStyle: typeof path.win32 | typeof path.posix, left: stri
 
 /**
  * Asks the server about one folder. It counts as missing only when its own listing fails
- * with a 500 and the nearest ancestor the server still lists has no entry on the way to it;
- * any other answer is "unknown", so a folder the server merely failed to answer for stays.
+ * as unresolved (a not-found answer or a 500) and the nearest ancestor the server still
+ * lists has no entry on the way to it; any other answer is "unknown", so a folder the
+ * server merely failed to answer for stays.
  */
 export async function checkFolderPresence(folder: string): Promise<FolderPresence> {
   if (folder === GLOBAL_PROJECT_FOLDER) {
@@ -62,7 +99,7 @@ export async function checkFolderPresence(folder: string): Promise<FolderPresenc
   if (Array.isArray(own)) {
     return "present";
   }
-  if (own !== SERVER_ERROR) {
+  if (own !== UNRESOLVED_FOLDER) {
     return "unknown";
   }
 
@@ -82,7 +119,7 @@ export async function checkFolderPresence(folder: string): Promise<FolderPresenc
       logger.info(`[FolderPresence] Folder no longer exists on the OpenCode server: ${folder}`);
       return "missing";
     }
-    if (entries !== SERVER_ERROR) {
+    if (entries !== UNRESOLVED_FOLDER) {
       return "unknown";
     }
     child = parent;

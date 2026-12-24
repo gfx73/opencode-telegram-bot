@@ -85,7 +85,12 @@ function makeSession(index: number, overrides: Partial<SessionRow> = {}): Sessio
 
 function createContext(
   data: string,
-  options: { chatId?: number; userId?: number; messageId?: number } = {},
+  options: {
+    chatId?: number;
+    userId?: number;
+    messageId?: number;
+    replyMessageId?: number;
+  } = {},
 ): {
   ctx: Context;
   answerCallbackQuery: ReturnType<typeof vi.fn>;
@@ -102,7 +107,10 @@ function createContext(
   const apiEditMessageText = vi.fn(async () => true);
   const deleteMessage = vi.fn(async () => true);
   const apiDeleteMessage = vi.fn(async () => true);
-  const reply = vi.fn(async () => ({ message_id: 500, chat: { id: chatId } }));
+  const reply = vi.fn(async () => ({
+    message_id: options.replyMessageId ?? 500,
+    chat: { id: chatId },
+  }));
   const ctx = {
     callbackQuery: {
       data,
@@ -224,19 +232,19 @@ function callbackDataOf(button: unknown): string | undefined {
   return typeof data === "string" ? data : undefined;
 }
 
-function findDeleteAskData(
-  view: { keyboard: { inline_keyboard: Array<Array<unknown>> } },
-  index: number,
-): string {
-  const deleteButtons = view.keyboard.inline_keyboard
+function findDeletePickData(view: {
+  keyboard: { inline_keyboard: Array<Array<unknown>> };
+}): string {
+  const pickButtons = view.keyboard.inline_keyboard
     .flat()
     .map(callbackDataOf)
     .filter(
-      (data): data is string => !!data && data.startsWith(`${SESSION_DELETE_CALLBACK_PREFIX}ask:`),
+      (data): data is string => !!data && data.startsWith(`${SESSION_DELETE_CALLBACK_PREFIX}pick:`),
     );
-  const result = deleteButtons[index];
-  if (!result) throw new Error(`missing delete button for row ${index}`);
-  return result;
+  if (pickButtons.length !== 1) {
+    throw new Error(`expected one delete entry, got ${pickButtons.length}`);
+  }
+  return pickButtons[0]!;
 }
 
 function findConfirmationButton(
@@ -256,19 +264,53 @@ function findConfirmationButton(
   return data;
 }
 
+async function openDeletePicker(
+  container: AppContainer,
+  view: { keyboard: { inline_keyboard: Array<Array<unknown>> } },
+  pickerMessageId = 600,
+) {
+  const pickData = findDeletePickData(view);
+  const pick = createContext(pickData, { messageId: 20, replyMessageId: pickerMessageId });
+  expect(await handleSessionDeleteCallback(pick.ctx, container)).toBe(true);
+  expect(pick.reply).toHaveBeenCalledTimes(1);
+  const [text, options] = pick.reply.mock.calls[0] as [
+    string,
+    {
+      reply_markup: {
+        inline_keyboard: Array<Array<{ text?: string; callback_data?: string }>>;
+      };
+    },
+  ];
+  expect(text).toBe(t("sessions.delete.picker_title"));
+  return {
+    pick,
+    pickerMessageId,
+    pickerButtons: options.reply_markup.inline_keyboard.flat(),
+  };
+}
+
 async function askAndGetConfirmation(
   container: AppContainer,
   view: { keyboard: { inline_keyboard: Array<Array<unknown>> } },
   index = 0,
 ) {
-  const askData = findDeleteAskData(view, index);
-  const ask = createContext(askData, { messageId: 20 });
+  const picker = await openDeletePicker(container, view);
+  const allAskButtons = picker.pickerButtons
+    .map((button) => button.callback_data)
+    .filter(
+      (data): data is string =>
+        !!data && data.startsWith(`${SESSION_DELETE_CALLBACK_PREFIX}ask:`),
+    );
+  const selectedAskData = allAskButtons[index];
+  if (!selectedAskData) throw new Error(`missing delete button for row ${index}`);
+  const ask = createContext(selectedAskData, { messageId: picker.pickerMessageId });
   expect(await handleSessionDeleteCallback(ask.ctx, container)).toBe(true);
   const confirmData = findConfirmationButton(ask.reply, "confirm");
   const cancelData = findConfirmationButton(ask.reply, "cancel");
   const parsed = parseSessionDeleteCallback(confirmData);
   if (!parsed || parsed.action !== "confirm") throw new Error("confirmation token missing");
   return {
+    picker,
     ask,
     confirmData,
     cancelData,
@@ -281,23 +323,28 @@ describe("Session delete callback data", () => {
   it("fits Telegram callback data within 64 bytes and round-trips", () => {
     const revision = "0123456789ab";
     const token = "123e4567-e89b-12d3-a456-426614174000";
+    const pick = `sdel:pick:${revision}`;
+    const close = `sdel:close:${revision}`;
     const ask = sessionDeleteAskCallbackData(revision, 987654);
     const confirm = sessionDeleteConfirmCallbackData(token);
     const cancel = sessionDeleteCancelCallbackData(token);
 
-    for (const data of [ask, confirm, cancel]) {
+    for (const data of [pick, close, ask, confirm, cancel]) {
       expect(Buffer.byteLength(data, "utf8")).toBeLessThanOrEqual(64);
     }
+    expect(parseSessionDeleteCallback(pick)).toEqual({ action: "pick", revision });
+    expect(parseSessionDeleteCallback(close)).toEqual({ action: "close", revision });
     expect(parseSessionDeleteCallback(ask)).toEqual({ action: "ask", revision, index: 987654 });
     expect(parseSessionDeleteCallback(confirm)).toEqual({ action: "confirm", token });
     expect(parseSessionDeleteCallback(cancel)).toEqual({ action: "cancel", token });
 
+    expect(parseSessionDeleteCallback(`sdel:pick:${"x".repeat(20)}`)).toBeNull();
     expect(parseSessionDeleteCallback(`sdel:ask:${"x".repeat(20)}:0`)).toBeNull();
     expect(parseSessionDeleteCallback("sdel:ask:session-1:0")).toBeNull();
     expect(parseSessionDeleteCallback(`sdel:ok:${"a".repeat(36)}`)).toBeNull();
   });
 
-  it("generates <=64-byte delete buttons for session, search and recent menus", () => {
+  it("keeps one delete entry on session, search and recent browsers and bytes in bounds", () => {
     const sessions = Array.from({ length: 10 }, (_, index) => makeSession(index));
     const sessionView = buildSessionSelectionMenuView({ sessions, page: 0, hasNext: false }, 10);
     const searchView = buildSessionSearchView(sessions, "Session", 0, 10);
@@ -308,11 +355,10 @@ describe("Session delete callback data", () => {
         .flat()
         .map(callbackDataOf)
         .filter((data): data is string => !!data && data.startsWith(SESSION_DELETE_CALLBACK_PREFIX));
-      expect(deleteData.length).toBe(10);
-      for (const data of deleteData) {
-        expect(Buffer.byteLength(data, "utf8")).toBeLessThanOrEqual(64);
-        expect(parseSessionDeleteCallback(data)?.action).toBe("ask");
-      }
+      expect(deleteData).toHaveLength(1);
+      expect(parseSessionDeleteCallback(deleteData[0])?.action).toBe("pick");
+      expect(Buffer.byteLength(deleteData[0]!, "utf8")).toBeLessThanOrEqual(64);
+      expect(findDeletePickData(view)).toBe(deleteData[0]);
     }
   });
 });
@@ -401,7 +447,7 @@ describe("Session deletion flow", () => {
     expect(confirm.apiEditMessageText).toHaveBeenCalledWith(
       42,
       20,
-      t("sessions.select"),
+      expect.stringContaining(t("sessions.select")),
       expect.objectContaining({ reply_markup: expect.anything() }),
     );
     const editOptions = confirm.apiEditMessageText.mock.calls[0]?.[3] as {
@@ -469,7 +515,7 @@ describe("Session deletion flow", () => {
     expect(confirm.apiEditMessageText).toHaveBeenCalledWith(
       42,
       20,
-      t("sessions.select"),
+      expect.stringContaining(t("sessions.select")),
       expect.objectContaining({ reply_markup: expect.anything() }),
     );
     const labels = (
@@ -543,7 +589,14 @@ describe("Session deletion flow", () => {
   it("rejects stale menu revisions and stale confirmation tokens without deleting", async () => {
     const container = createDeps();
     const view = openSessionMenu(container, [makeSession(1), makeSession(2)]);
-    const staleAskData = findDeleteAskData(view, 0);
+    const oldPicker = await openDeletePicker(container, view);
+    const staleAskData = oldPicker.pickerButtons
+      .map((button) => button.callback_data)
+      .find(
+        (data): data is string =>
+          !!data && data.startsWith(`${SESSION_DELETE_CALLBACK_PREFIX}ask:`),
+      );
+    if (!staleAskData) throw new Error("missing old picker ask button");
     // Render a newer page update for the same menu message; the old revision is stale.
     const updatedView = buildSessionSelectionMenuView(
       { sessions: [makeSession(2)], page: 0, hasNext: false },
@@ -556,7 +609,7 @@ describe("Session deletion flow", () => {
         sessionDeleteRevision: updatedView.deleteRevision,
       },
     });
-    const staleAsk = createContext(staleAskData, { messageId: 20 });
+    const staleAsk = createContext(staleAskData, { messageId: oldPicker.pickerMessageId });
     await handleSessionDeleteCallback(staleAsk.ctx, container);
     expect(staleAsk.answerCallbackQuery).toHaveBeenCalledWith({
       text: t("inline.inactive_callback"),
@@ -688,7 +741,7 @@ describe("Session deletion flow", () => {
     expect(confirm.apiEditMessageText).toHaveBeenCalledWith(
       42,
       20,
-      t("sessions.search.results", { query: "Session" }),
+      expect.stringContaining(t("sessions.search.results", { query: "Session" })),
       expect.objectContaining({ reply_markup: expect.anything() }),
     );
     const state = container.interactionManager.getSnapshot();

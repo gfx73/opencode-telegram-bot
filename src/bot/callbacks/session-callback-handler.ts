@@ -342,7 +342,7 @@ export async function selectSessionById(
   const previousSession = getCurrentSession();
   setCurrentSession(sessionInfo);
   // Pull before attaching so context uses the selected session's model.
-  const modelChanged = await applySessionSettings(session);
+  const modelChanged = await applySessionSettings(session, { readOnly });
   deps.resetInteractions("session_switched");
 
   await ctx.answerCallbackQuery();

@@ -8,12 +8,10 @@ import type {
   SessionBrowserStatus,
 } from "../../app/services/session-browser-service.js";
 import { getCurrentSession } from "../../app/stores/settings-store.js";
+import { sessionDeletePickCallbackData } from "../../app/services/session-delete-service.js";
 import { getProjectFolderName } from "./project-selection-menu.js";
 import { resolveProjectName } from "./project-name.js";
-import {
-  appendSessionDeleteButton,
-  registerSessionDeleteMenu,
-} from "./session-delete-menu.js";
+import { registerSessionDeleteMenu } from "./session-delete-menu.js";
 
 export const SESSION_CALLBACK_PREFIX = "session:";
 export const RECENT_CALLBACK_PREFIX = "recent:";
@@ -94,11 +92,20 @@ function projectNames(rows: SessionBrowserRow[]): string[] {
   );
 }
 
-function rowChips(row: SessionBrowserRow): string[] {
-  return [
-    ...row.tags.map((tag) => `#${tag}`),
-    ...(row.readOnly ? [t("sessions.read_only_badge")] : []),
-  ];
+function tagsText(row: SessionBrowserRow): string {
+  return row.tags.map((tag) => `#${tag}`).join(" ");
+}
+
+function taskPrefix(row: SessionBrowserRow): string {
+  if (row.kind === "chat") {
+    return "";
+  }
+  const task = t("sessions.browser.task");
+  return row.depth > 0 ? `↳ ${task} ` : `[${task}] `;
+}
+
+function readOnlyPrefix(row: SessionBrowserRow): string {
+  return row.readOnly ? `${t("sessions.read_only_badge")} ` : "";
 }
 
 function formatProjectRowLabel(
@@ -109,55 +116,56 @@ function formatProjectRowLabel(
 ): string {
   const date = new Date(row.session.time?.created ?? 0).toLocaleDateString(locale);
   const marker = row.session.id === currentSessionId ? `${t("sessions.current_marker")} ` : "";
-  const indent = row.depth > 0 ? "↳ " : "";
-  const chips = rowChips(row);
-  const tags = chips.length > 0 ? ` ${chips.join(" ")}` : "";
   const glyph = SESSION_BROWSER_STATUS_GLYPHS[row.status];
-  const prefix = `${absoluteIndex}. ${marker}${indent}`;
-  const suffix = ` (${date})${tags} ${glyph}`;
-  const adjustable = MAX_BUTTON_LABEL_LENGTH - [...prefix].length - [...suffix].length;
+  const prefix = `${absoluteIndex}. ${glyph} ${marker}${taskPrefix(row)}${readOnlyPrefix(row)}`;
   const title = formatSessionTitle(row.session.title);
-  if ([...title].length <= adjustable) {
+  const tags = tagsText(row);
+  const suffix = `${tags ? ` ${tags}` : ""} (${date})`;
+  const budget = MAX_BUTTON_LABEL_LENGTH - [...prefix].length - [...suffix].length;
+  if ([...title].length <= budget) {
     return `${prefix}${title}${suffix}`;
   }
-  if (adjustable >= 8) {
-    return `${prefix}${limitChars(title, adjustable)}${suffix}`;
+  if (budget >= 8) {
+    return `${prefix}${limitChars(title, budget)}${suffix}`;
   }
   return limitChars(`${prefix}${title}${suffix}`, MAX_BUTTON_LABEL_LENGTH);
 }
 
 function formatRecentRowLabel(row: SessionBrowserRow, projectName: string): string {
   const glyph = SESSION_BROWSER_STATUS_GLYPHS[row.status];
-  const indent = row.depth > 0 ? "↳ " : "";
-  const base = `${glyph} [${projectName}] ${indent}`;
-  const chips = rowChips(row);
-  const tags = chips.length > 0 ? ` ${chips.join(" ")}` : "";
-  const baseLength = [...base].length;
+  const prefix = `${glyph} [${projectName}] ${taskPrefix(row)}${readOnlyPrefix(row)}`;
   const title = formatSessionTitle(row.session.title);
-  if (baseLength >= MAX_BUTTON_LABEL_LENGTH) {
-    return limitChars(
-      chips.length > 0 ? `${base}${title} ${chips.join(" ")}` : `${base}${title}`,
-      MAX_BUTTON_LABEL_LENGTH,
-    );
+  const tagsValue = tagsText(row);
+  const tags = tagsValue ? ` ${tagsValue}` : "";
+  const prefixLength = [...prefix].length;
+  if (prefixLength >= MAX_BUTTON_LABEL_LENGTH) {
+    return limitChars(`${prefix}${title}${tags}`, MAX_BUTTON_LABEL_LENGTH);
   }
   const tagsBudget = Math.min(
     [...tags].length,
-    Math.max(0, MAX_BUTTON_LABEL_LENGTH - baseLength - 8),
+    Math.max(0, MAX_BUTTON_LABEL_LENGTH - prefixLength - 8),
   );
   const fittedTags = [...tags].length > tagsBudget ? limitChars(tags, tagsBudget) : tags;
-  const titleBudget = Math.max(0, MAX_BUTTON_LABEL_LENGTH - baseLength - [...fittedTags].length);
-  return `${base}${limitChars(title, titleBudget)}${fittedTags}`;
+  const titleBudget = Math.max(0, MAX_BUTTON_LABEL_LENGTH - prefixLength - [...fittedTags].length);
+  return `${prefix}${limitChars(title, titleBudget)}${fittedTags}`;
+}
+
+function statusLegend(): string {
+  return `⏳ ${t("recent.running")} · ○ ${t("recent.idle")} · 🔔 ${t("recent.status.unread")} · ❓ ${t("recent.question")} · 🔐 ${t("recent.permission")}`;
+}
+
+export function formatSessionBrowserLegend(): string {
+  return t("sessions.browser.legend", { task: t("sessions.browser.task") });
 }
 
 function formatBrowserMenuText(scope: SessionBrowserScope, page: number): string {
-  if (scope === "all") {
-    return [
-      t("recent.heading"),
-      "",
-      `⏳ ${t("recent.running")} · ○ ${t("recent.idle")} · 🔔 ${t("recent.status.unread")} · ❓ ${t("recent.question")} · 🔐 ${t("recent.permission")}`,
-    ].join("\n");
-  }
-  return page === 0 ? t("sessions.select") : t("sessions.select_page", { page: page + 1 });
+  const heading =
+    scope === "all"
+      ? t("recent.heading")
+      : page === 0
+        ? t("sessions.select")
+        : t("sessions.select_page", { page: page + 1 });
+  return [heading, "", statusLegend(), formatSessionBrowserLegend()].join("\n");
 }
 
 export interface SessionBrowserKeyboardInput {
@@ -226,9 +234,7 @@ export function buildSessionBrowserKeyboard(input: SessionBrowserKeyboardInput):
             locale,
             currentSessionId,
           );
-    keyboard.text(label, callbackData);
-    appendSessionDeleteButton(keyboard, deleteMenu.revision, index);
-    keyboard.row();
+    keyboard.text(label, callbackData).row();
   });
 
   const pagePrefix = input.searchRevision ? "session:search:page:" : "session:page:";
@@ -240,6 +246,12 @@ export function buildSessionBrowserKeyboard(input: SessionBrowserKeyboardInput):
   }
   if (input.page > 0 || input.hasNext) {
     keyboard.row();
+  }
+
+  if (input.rows.length > 0) {
+    keyboard
+      .text(t("sessions.delete.menu_button"), sessionDeletePickCallbackData(deleteMenu.revision))
+      .row();
   }
 
   return { keyboard, deleteRevision: deleteMenu.revision };

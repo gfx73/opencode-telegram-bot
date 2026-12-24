@@ -2,14 +2,16 @@
  * Owner-confirmed session deletion: callback data and pending confirmation
  * tokens.
  *
- * `callback_data` stays within Telegram's 64-byte limit: menu delete buttons
- * carry only a short menu revision and row index, and confirmation buttons
- * carry a single-use UUID token.
+ * `callback_data` stays within Telegram's 64-byte limit: the browser delete
+ * entry carries only the short menu revision, the picker's row buttons carry a
+ * revision and row index, and confirmation buttons carry a single-use UUID token.
  */
 import { randomUUID } from "node:crypto";
 import { isOpencodeNotFoundError } from "../../utils/opencode-error.js";
 
 export const SESSION_DELETE_CALLBACK_PREFIX = "sdel:";
+const SESSION_DELETE_PICK_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}pick:`;
+const SESSION_DELETE_CLOSE_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}close:`;
 const SESSION_DELETE_ASK_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}ask:`;
 const SESSION_DELETE_CONFIRM_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}ok:`;
 const SESSION_DELETE_CANCEL_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}no:`;
@@ -23,9 +25,19 @@ const SESSION_DELETE_INDEX_PATTERN = /^\d{1,6}$/;
 export type SessionDeleteMenuKind = "session" | "session-search" | "recent";
 
 export type ParsedSessionDeleteCallback =
+  | { action: "pick"; revision: string }
+  | { action: "close"; revision: string }
   | { action: "ask"; revision: string; index: number }
   | { action: "confirm"; token: string }
   | { action: "cancel"; token: string };
+
+export function sessionDeletePickCallbackData(revision: string): string {
+  return `${SESSION_DELETE_PICK_PREFIX}${revision}`;
+}
+
+export function sessionDeleteCloseCallbackData(revision: string): string {
+  return `${SESSION_DELETE_CLOSE_PREFIX}${revision}`;
+}
 
 export function sessionDeleteAskCallbackData(revision: string, index: number): string {
   return `${SESSION_DELETE_ASK_PREFIX}${revision}:${index}`;
@@ -44,6 +56,14 @@ export function parseSessionDeleteCallback(
 ): ParsedSessionDeleteCallback | null {
   if (!data || !data.startsWith(SESSION_DELETE_CALLBACK_PREFIX)) {
     return null;
+  }
+  if (data.startsWith(SESSION_DELETE_PICK_PREFIX)) {
+    const revision = data.slice(SESSION_DELETE_PICK_PREFIX.length);
+    return SESSION_DELETE_REVISION_PATTERN.test(revision) ? { action: "pick", revision } : null;
+  }
+  if (data.startsWith(SESSION_DELETE_CLOSE_PREFIX)) {
+    const revision = data.slice(SESSION_DELETE_CLOSE_PREFIX.length);
+    return SESSION_DELETE_REVISION_PATTERN.test(revision) ? { action: "close", revision } : null;
   }
   if (data.startsWith(SESSION_DELETE_ASK_PREFIX)) {
     const payload = data.slice(SESSION_DELETE_ASK_PREFIX.length);

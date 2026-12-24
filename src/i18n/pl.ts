@@ -114,7 +114,7 @@ export const pl: I18nDictionary = {
     "⚠️ Aktywna sesja nie pasuje do wybranego projektu, więc została zresetowana. Użyj /sessions, aby wybrać którąś, albo /new, aby utworzyć nową sesję.",
   "bot.prompt_send_error": "Nie udało się wysłać żądania do OpenCode.",
   "bot.project_folder_missing":
-    "🚫 Folder projektu już nie istnieje: {path}. Wybierz inny projekt w /projects.",
+    "🚫 Folder projektu już nie istnieje: {path}. Otwórz /projects, aby przełączyć się na inny projekt.",
   "bot.project_folder_missing_worktree":
     "🚫 Folder projektu już nie istnieje: {path}. Wybierz inny worktree w /worktree.",
   "bot.session_error": "🔴 OpenCode zwrócił błąd: {message}",
@@ -230,8 +230,10 @@ export const pl: I18nDictionary = {
   "sessions.empty_filtered": "📭 Nie znaleziono sesji.\n\nWybierz inny projekt przez /projects.",
   "sessions.select": "Wybierz sesję:",
   "sessions.read_only_badge": "tylko do odczytu",
+  "sessions.browser.task": "zadanie",
+  "sessions.browser.legend": "Wiersze czatu otwierają czaty; ↳ {task} to zadanie pod czatem powyżej; [{task}] to samodzielne zadanie.",
   "readonly.session_blocked":
-    "🔒 Ta sesja jest tylko do odczytu, bo jej folder już nie istnieje; historię można oglądać, ale kontynuacja jest wyłączona.",
+    "🔒 Ta sesja jest tylko do odczytu, bo jej folder już nie istnieje; historię można oglądać, ale kontynuacja jest wyłączona. Przełącz się na inny projekt w /projects.",
   "sessions.select_page": "Wybierz sesję (strona {page}):",
   "sessions.fetch_error":
     "🔴 Serwer OpenCode jest niedostępny lub wystąpił błąd podczas ładowania sesji.",
@@ -840,6 +842,8 @@ export const pl: I18nDictionary = {
   "local_command.failed": "Polecenie nie powiodło się z kodem wyjścia {exitCode}: {stderr}",
   "local_command.timeout": "Polecenie przekroczyło limit czasu.",
   "sessions.delete.button": "🗑 Usuń",
+  "sessions.delete.menu_button": "🗑 Usuń sesję",
+  "sessions.delete.picker_title": "🗑 Wybierz sesję do usunięcia:",
   "sessions.delete.confirm.text": "⚠️ Usunąć sesję „{title}”?\n\nTa sesja i cała jej historia zostaną trwale usunięte. Tej operacji nie można cofnąć.",
   "sessions.delete.confirm.button": "🗑 Usuń trwale",
   "sessions.delete.success": "🗑 Usunięto sesję: {title}",

@@ -117,7 +117,7 @@ export const id: I18nDictionary = {
     "⚠️ Sesi aktif tidak cocok dengan proyek yang dipilih, jadi sesi direset. Gunakan /sessions untuk memilih atau /new untuk membuat sesi baru.",
   "bot.prompt_send_error": "Gagal mengirim prompt ke OpenCode.",
   "bot.project_folder_missing":
-    "🚫 Folder proyek sudah tidak ada: {path}. Pilih proyek lain di /projects.",
+    "🚫 Folder proyek sudah tidak ada: {path}. Buka /projects untuk beralih ke proyek lain.",
   "bot.project_folder_missing_worktree":
     "🚫 Folder proyek sudah tidak ada: {path}. Pilih worktree lain di /worktree.",
   "bot.session_error": "🔴 OpenCode mengembalikan kesalahan: {message}",
@@ -234,8 +234,10 @@ export const id: I18nDictionary = {
   "sessions.empty_filtered": "📭 Tidak ada sesi.\n\nPilih proyek lain melalui /projects.",
   "sessions.select": "Pilih sesi:",
   "sessions.read_only_badge": "hanya baca",
+  "sessions.browser.task": "tugas",
+  "sessions.browser.legend": "Baris obrolan membuka obrolan; ↳ {task} adalah tugas di bawah obrolan di atas; [{task}] adalah tugas mandiri.",
   "readonly.session_blocked":
-    "🔒 Sesi ini hanya-baca karena foldernya sudah tidak ada; riwayat tetap bisa dilihat, tetapi melanjutkan dinonaktifkan.",
+    "🔒 Sesi ini hanya-baca karena foldernya sudah tidak ada; riwayat tetap bisa dilihat, tetapi melanjutkan dinonaktifkan. Beralihlah ke proyek lain di /projects.",
   "sessions.select_page": "Pilih sesi (halaman {page}):",
   "sessions.fetch_error": "🔴 Server OpenCode tidak tersedia atau gagal memuat sesi.",
   "sessions.select_project_first": "🔴 Proyek belum dipilih. Gunakan /projects.",
@@ -854,6 +856,8 @@ export const id: I18nDictionary = {
   "goal.reason.none_set": "Belum ada tujuan yang ditetapkan.",
   "goal.reason.objective_limit": "Teks tujuan dibatasi hingga {limit} karakter (diterima {count}).",
   "sessions.delete.button": "🗑 Hapus",
+  "sessions.delete.menu_button": "🗑 Hapus sesi",
+  "sessions.delete.picker_title": "🗑 Pilih sesi untuk dihapus:",
   "sessions.delete.confirm.text": "⚠️ Hapus sesi \"{title}\"?\n\nSesi ini dan seluruh riwayatnya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.",
   "sessions.delete.confirm.button": "🗑 Hapus permanen",
   "sessions.delete.success": "🗑 Sesi dihapus: {title}",

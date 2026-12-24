@@ -111,7 +111,7 @@ export const ja: I18nDictionary = {
     "⚠️ アクティブなセッションが選択中のプロジェクトと一致しないため、リセットしました。/sessions で選択するか、/new で新しいセッションを作成してください。",
   "bot.prompt_send_error": "OpenCodeへのリクエスト送信に失敗しました。",
   "bot.project_folder_missing":
-    "🚫 プロジェクトのフォルダーが見つかりません：{path}。/projects で別のプロジェクトを選択してください。",
+    "🚫 プロジェクトのフォルダーが見つかりません：{path}。/projects を開いて別のプロジェクトに切り替えてください。",
   "bot.project_folder_missing_worktree":
     "🚫 プロジェクトのフォルダーが見つかりません：{path}。/worktree で別のワークツリーを選択してください。",
   "bot.session_error": "🔴 OpenCodeでエラーが発生しました：{message}",
@@ -236,8 +236,10 @@ export const ja: I18nDictionary = {
     "📭 セッションが見つかりません。\n\n/projects で別のプロジェクトを選択してください。",
   "sessions.select": "セッションを選択してください：",
   "sessions.read_only_badge": "読み取り専用",
+  "sessions.browser.task": "タスク",
+  "sessions.browser.legend": "チャットの行はチャットを開きます。↳ {task} は上のチャットに属するタスク、[{task}] は独立したタスクです。",
   "readonly.session_blocked":
-    "🔒 このセッションはフォルダーが存在しないため読み取り専用です。履歴は閲覧できますが、続行はできません。",
+    "🔒 このセッションはフォルダーが存在しないため読み取り専用です。履歴は閲覧できますが、続行はできません。続けるには /projects で別のプロジェクトに切り替えてください。",
   "sessions.current_marker": "（現在）",
   "sessions.search.button": "🔍 検索",
   "sessions.search.prompt": "🔍 セッションのタイトルまたはIDを入力してください：",
@@ -874,6 +876,8 @@ export const ja: I18nDictionary = {
   "local_command.failed": "コマンドが終了コード{exitCode}で失敗しました：{stderr}",
   "local_command.timeout": "コマンドがタイムアウトしました。",
   "sessions.delete.button": "🗑 削除",
+  "sessions.delete.menu_button": "🗑 セッションを削除",
+  "sessions.delete.picker_title": "🗑 削除するセッションを選択してください：",
   "sessions.delete.confirm.text": "⚠️ セッション「{title}」を削除しますか？\n\nこのセッションとそのすべての履歴は完全に削除されます。この操作は元に戻せません。",
   "sessions.delete.confirm.button": "🗑 完全に削除",
   "sessions.delete.success": "🗑 セッションを削除しました：{title}",

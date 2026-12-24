@@ -113,7 +113,7 @@ export const fr: I18nDictionary = {
     "⚠️ La session active ne correspond pas au projet sélectionné, elle a donc été réinitialisée. Utilisez /sessions pour en choisir une ou /new pour créer une nouvelle session.",
   "bot.prompt_send_error": "Impossible d'envoyer la requête à OpenCode.",
   "bot.project_folder_missing":
-    "🚫 Le dossier du projet n'existe plus : {path}. Choisissez un autre projet dans /projects.",
+    "🚫 Le dossier du projet n'existe plus : {path}. Ouvrez /projects pour passer à un autre projet.",
   "bot.project_folder_missing_worktree":
     "🚫 Le dossier du projet n'existe plus : {path}. Choisissez un autre worktree dans /worktree.",
   "bot.session_error": "🔴 OpenCode a renvoyé une erreur : {message}",
@@ -238,8 +238,10 @@ export const fr: I18nDictionary = {
   "sessions.empty_filtered": "📭 Aucune session trouvée.\n\nChoisissez un autre projet via /projects.",
   "sessions.select": "Sélectionnez une session :",
   "sessions.read_only_badge": "lecture seule",
+  "sessions.browser.task": "tâche",
+  "sessions.browser.legend": "Les lignes de chat ouvrent des chats ; ↳ {task} est une tâche sous le chat ci-dessus ; [{task}] est une tâche autonome.",
   "readonly.session_blocked":
-    "🔒 Cette session est en lecture seule car son dossier n'existe plus ; l'historique reste consultable, mais la suite est désactivée.",
+    "🔒 Cette session est en lecture seule car son dossier n'existe plus ; l'historique reste consultable, mais la suite est désactivée. Passez à un autre projet dans /projects.",
   "sessions.select_page": "Sélectionnez une session (page {page}) :",
   "sessions.fetch_error":
     "🔴 Le serveur OpenCode est indisponible ou une erreur s'est produite lors du chargement des sessions.",
@@ -882,6 +884,8 @@ export const fr: I18nDictionary = {
   "goal.reason.none_set": "Aucun objectif n'est défini.",
   "goal.reason.objective_limit": "Le texte d'un objectif est limité à {limit} caractères ({count} reçus).",
   "sessions.delete.button": "🗑 Supprimer",
+  "sessions.delete.menu_button": "🗑 Supprimer la session",
+  "sessions.delete.picker_title": "🗑 Choisissez une session à supprimer :",
   "sessions.delete.confirm.text": "⚠️ Supprimer la session « {title} » ?\n\nCette session et tout son historique seront définitivement supprimés. Cette action est irréversible.",
   "sessions.delete.confirm.button": "🗑 Supprimer définitivement",
   "sessions.delete.success": "🗑 Session supprimée : {title}",

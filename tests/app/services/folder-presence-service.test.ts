@@ -34,6 +34,11 @@ function serverError(status: number): Error {
   });
 }
 
+/** The V1-shaped error the V2 adapter returns for an undeclared 404 on the file list. */
+function adapterNotFoundError(): { name: "NotFoundError"; data: { message: string } } {
+  return { name: "NotFoundError", data: { message: "UnexpectedStatus: 404" } };
+}
+
 describe("app/services/folder-presence-service", () => {
   beforeEach(() => {
     mocked.serverVersion = "v2";
@@ -58,6 +63,62 @@ describe("app/services/folder-presence-service", () => {
       mocked.listings.set("/projects", ["other/"]);
 
       expect(await checkFolderPresence("/projects/app")).toBe("missing");
+    });
+
+    it("is missing for the real V2 adapter not-found shape when the parent has no entry", async () => {
+      mocked.fileListMock.mockImplementation(async ({ path }: { path: string }) =>
+        path === "/Users/khuzinja/opencode/autopilot/.autopilot/worktrees/local-issue-42"
+          ? { data: undefined, error: adapterNotFoundError() }
+          : {
+              data: [
+                "opencode/opencode-telegram-bot/.autopilot/worktrees/local-task-other/",
+              ],
+              error: undefined,
+            },
+      );
+
+      expect(
+        await checkFolderPresence(
+          "/Users/khuzinja/opencode/autopilot/.autopilot/worktrees/local-issue-42",
+        ),
+      ).toBe("missing");
+    });
+
+    it("stays unknown when a parent listing still contains the folder with the adapter not-found shape", async () => {
+      mocked.fileListMock.mockImplementation(async ({ path }: { path: string }) =>
+        path === "/work/local-issue-42"
+          ? { data: undefined, error: adapterNotFoundError() }
+          : { data: ["work/local-issue-42/"], error: undefined },
+      );
+
+      expect(await checkFolderPresence("/work/local-issue-42")).toBe("unknown");
+    });
+
+    it("walks up from a missing folder even when the own failure is a 404 ClientError", async () => {
+      mocked.failing.add("/work/missing");
+      // A ClientError-shaped failure with a 404 status walks the same path as an adapter error.
+      mocked.fileListMock.mockImplementation(async ({ path }: { path: string }) =>
+        path === "/work/missing"
+          ? { data: undefined, error: serverError(404) }
+          : { data: ["other/"], error: undefined },
+      );
+
+      expect(await checkFolderPresence("/work/missing")).toBe("missing");
+    });
+
+    it("keeps the real V2 adapter shape for declared FileNotFoundError errors", async () => {
+      mocked.fileListMock.mockImplementation(async ({ path }: { path: string }) =>
+        path === "/work/missing"
+          ? {
+              data: undefined,
+              error: Object.assign(new Error("Directory not found"), {
+                name: "FileNotFoundError",
+              }),
+            }
+          : { data: ["other/"], error: undefined },
+      );
+
+      expect(await checkFolderPresence("/work/missing")).toBe("missing");
     });
 
     it("stays unknown when the parent still lists a folder that failed to answer", async () => {

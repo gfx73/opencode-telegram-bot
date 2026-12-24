@@ -164,26 +164,32 @@ monitoring and merge integrations were removed in full:
 
 ## Session deletion UI
 
-`/sessions` (including search results) and `/recent` add an explicit `🗑 Delete`
-action beside each session row. This is manual deletion only: there is no new
-slash command and no automatic retention or cleanup.
+`/sessions` (including search results) and `/recent` offer manual deletion from
+one `🗑 Delete session` entry below the rows instead of a delete button beside
+each session. Tapping it sends a separate full-width delete picker listing the
+current page's sessions; tapping a picker row sends the confirmation. This is
+manual deletion only: there is no new slash command and no automatic retention
+or cleanup.
 
-- **Confirmation:** tapping Delete sends a separate inline confirmation message
+- **Confirmation:** the picker row opens a separate inline confirmation message
   naming the session and warning that the session and all of its history will
   be permanently deleted. Nothing is deleted without explicit confirmation.
-  Cancel removes the confirmation and leaves the session, selection, and
-  original menu untouched.
-- **Callback data:** menu buttons carry a fresh 12-hex menu revision and a row
-  index (`sdel:ask:<revision>:<row>`), and confirmation buttons carry a
-  single-use UUID (`sdel:ok:<uuid>` / `sdel:no:<uuid>`); every payload fits
-  within Telegram's 64-byte `callback_data` limit. Session ids are never placed
-  in callback data.
+  Cancel removes the confirmation and leaves the session, selection, picker and
+  original menu untouched; the picker's own Cancel closes only the picker.
+- **Callback data:** the browser entry carries a fresh 12-hex menu revision
+  (`sdel:pick:<revision>`), its picker cancel carries the same revision
+  (`sdel:close:<revision>`), picker rows carry the revision and row index
+  (`sdel:ask:<revision>:<row>`), and confirmation buttons carry a single-use
+  UUID (`sdel:ok:<uuid>` / `sdel:no:<uuid>`); every payload fits within
+  Telegram's 64-byte `callback_data` limit. Session ids are never placed in
+  callback data.
 - **Stale/state checks:** actions only run while the rendered menu revision is
   still the active `session`/`recent` inline menu or `session-search` results
-  state for the same message; old revisions, closed menus, foreign chats/users,
-  expired, replayed, or unknown tokens are rejected with localized feedback.
-  Missing/already-deleted sessions show a benign localized notice and refresh
-  the menu.
+  state for the same original menu message, and picker actions must come from
+  that menu's tracked picker message in the same chat; old revisions, closed
+  menus, foreign chats/users/pickers, expired, replayed, or unknown tokens are
+  rejected with localized feedback. Missing/already-deleted sessions show a
+  benign localized notice and refresh the menu.
 - **Guards:** deletion is refused while a foreground turn is running (the
   existing busy-blocked reply pointing to `/abort`); the localized confirmation
   text states the permanent deletion risk.
@@ -219,13 +225,19 @@ now share one browser service and renderer:
   `session.get` and either included as a chat group or shown as orphan root
   rows, including origin chats in missing folders. Manual root tasks stay root
   rows and subagents are never rows.
-- `src/bot/menus/session-browser-menu.ts` renders the same inline keyboard for
-  both scopes (status glyphs, tags/chips, a localized `read-only` badge on
-  read-only rows, indentation, delete buttons, paging via `session:page:<n>`).
-  `/sessions` keeps search and `session:<id>` callbacks; `/recent` keeps
-  `recent:<index>` callbacks and switches to the session's project before
-  previewing/selecting. `/recent` pagination also uses `session:page:<n>`
-  while the active menu is `recent`.
+- `src/bot/menus/session-browser-menu.ts` renders the same full-width-row inline
+  keyboard for both scopes and search results: each session gets one full-width
+  row button with the status glyph first, an explicit localized task marker
+  (`↳ task` for tasks nested under their chat and `[task]` for standalone/root
+  tasks), the localized `read-only` badge before the title, tags after the
+  title, and the date for project/search rows or the project name for recent
+  rows. Menu text carries a status legend and a short localized legend
+  explaining chat and task rows. There is one `🗑 Delete session` entry below
+  the rows (opening the delete picker) and paging via `session:page:<n>`; no
+  per-row delete button competes with the title width. `/sessions` keeps search
+  and `session:<id>` callbacks; `/recent` keeps `recent:<index>` callbacks and
+  switches to the session's project before previewing/selecting. `/recent`
+  pagination also uses `session:page:<n>` while the active menu is `recent`.
 - `src/app/services/session-status-service.ts` holds the shared status
   computation so both scopes show the same running/question/permission/unread
   indicators with per-folder failure fallback.
@@ -238,7 +250,12 @@ being filtered out. Read-only is determined only by
 `checkFolderPresence(session.directory) === "missing"` (metadata never takes
 part) and is cached by directory within a listing or selection; the reusable
 helpers are `isReadOnlyDirectory` / `isSessionReadOnly` in
-`src/app/services/folder-presence-service.ts`. `SessionListItem`,
+`src/app/services/folder-presence-service.ts`. Folder presence recognizes the
+real OpenCode V2 deleted-directory listing failure (`fs.list` answers HTTP 404
+with `FileNotFoundError`, which the V2 adapter exposes as the V1-shaped plain
+`{ name: "NotFoundError", data: ... }`; some servers answer the undeclared
+lookup with a 500 `ClientError`), then walks up to the nearest listing ancestor
+and confirms the path segment is absent. `SessionListItem`,
 `RecentSessionInfo`, and `SessionBrowserRow` carry `readOnly: boolean`.
 
 - Selecting or previewing a read-only session works from `/sessions`, `/recent`,
@@ -262,3 +279,17 @@ helpers are `isReadOnlyDirectory` / `isSessionReadOnly` in
 - Global and recent collectors respect limits and explicit folder
   include/exclude filters without hiding missing-folder sessions;
   worktree/project listing may still hide missing project folders.
+- The missing-folder notice (`bot.project_folder_missing` /
+  `bot.project_folder_missing_worktree`) and read-only continuation block
+  (`readonly.session_blocked`) clearly point to `/projects` (or `/worktree`
+  where applicable) and suggest switching to another project.
+
+## Session settings adoption
+
+Switching to an ordinary interactive session keeps adopting the agent, model,
+and variant it last ran with. Noninteractive task sessions
+(`sessionUi.interactive === false`, including cached ancestors via
+`src/app/services/session-metadata-cache.ts`) and read-only missing-folder
+sessions never write their agent or model into the chat's stored settings, so a
+task worker agent cannot leak into interactive chats; returning to an ordinary
+chat resolves the interactive/project defaults again.

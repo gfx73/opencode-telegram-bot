@@ -99,7 +99,7 @@ export const ru: I18nDictionary = {
     "⚠️ Активная сессия не соответствует выбранному проекту, поэтому была сброшена. Используйте /sessions для выбора или /new для создания новой сессии.",
   "bot.prompt_send_error": "Не удалось отправить запрос в OpenCode.",
   "bot.project_folder_missing":
-    "🚫 Папка проекта больше не существует: {path}. Выберите другой проект в /projects.",
+    "🚫 Папка проекта больше не существует: {path}. Откройте /projects, чтобы переключиться на другой проект.",
   "bot.project_folder_missing_worktree":
     "🚫 Папка проекта больше не существует: {path}. Выберите другой worktree в /worktree.",
   "bot.session_error": "🔴 OpenCode вернул ошибку: {message}",
@@ -224,8 +224,10 @@ export const ru: I18nDictionary = {
   "sessions.empty_filtered": "📭 Сессий нет.\n\nВыберите другой проект через /projects.",
   "sessions.select": "Выберите сессию:",
   "sessions.read_only_badge": "только чтение",
+  "sessions.browser.task": "задача",
+  "sessions.browser.legend": "Строки чатов открывают чаты; ↳ {task} — задача под чатом выше; [{task}] — отдельная задача.",
   "readonly.session_blocked":
-    "🔒 Сессия доступна только для чтения: её папка больше не существует. История видна, но продолжение отключено.",
+    "🔒 Сессия доступна только для чтения: её папка больше не существует. История видна, но продолжение отключено. Переключитесь на другой проект в /projects.",
   "sessions.current_marker": "(текущая)",
   "sessions.search.button": "🔍 Поиск",
   "sessions.search.prompt": "🔍 Введите название или id сессии:",
@@ -867,6 +869,8 @@ export const ru: I18nDictionary = {
   "goal.reason.none_set": "Цель не задана.",
   "goal.reason.objective_limit": "Цель ограничена {limit} символами (сейчас {count}).",
   "sessions.delete.button": "🗑 Удалить",
+  "sessions.delete.menu_button": "🗑 Удалить сессию",
+  "sessions.delete.picker_title": "🗑 Выберите сессию для удаления:",
   "sessions.delete.confirm.text": "⚠️ Удалить сессию «{title}»?\n\nСессия и вся её история будут удалены безвозвратно. Это действие нельзя отменить.",
   "sessions.delete.confirm.button": "🗑 Удалить навсегда",
   "sessions.delete.success": "🗑 Сессия удалена: {title}",
