@@ -35,20 +35,17 @@ describe("bot/commands/definitions", () => {
     expect(BUILT_IN_COMMAND_NAMES).not.toContain("goal");
   });
 
-  it("registers the M3a/M3b Autopilot commands on every server version", async () => {
+  it("does not register removed Autopilot job, merge, or ship commands", async () => {
     for (const version of ["v1", "v2"] as const) {
       const { BOT_COMMANDS, BUILT_IN_COMMAND_NAMES, getLocalizedBotCommands } =
         await loadDefinitions(version);
 
       const commands = BOT_COMMANDS.map(({ command }) => command);
-      expect(commands).toEqual(expect.arrayContaining(["jobs", "job", "ship", "merge"]));
-      expect(getLocalizedBotCommands().map(({ command }) => command)).toEqual(commands);
-      expect(BUILT_IN_COMMAND_NAMES).toEqual(
-        expect.arrayContaining(["jobs", "job", "ship", "merge"]),
-      );
-      const merge = BOT_COMMANDS.find(({ command }) => command === "merge");
-      expect(merge?.description).toBeTruthy();
-      expect(merge?.description).not.toBe("cmd.description.merge");
+      for (const removed of ["jobs", "job", "ship", "merge"]) {
+        expect(commands).not.toContain(removed);
+        expect(getLocalizedBotCommands().map(({ command }) => command)).not.toContain(removed);
+        expect(BUILT_IN_COMMAND_NAMES).not.toContain(removed);
+      }
     }
   });
 });

@@ -4,34 +4,32 @@
  * current selection stay untouched until the owner confirms.
  */
 import { InlineKeyboard, type Context } from "grammy";
-import type { AppContainer } from "../app/bootstrap/app-container.js";
-import type { InteractionState } from "../app/types/interaction.js";
-import type { SessionInfo } from "../app/types/session.js";
-import { formatSessionTitle } from "../app/formatters/session-title-formatter.js";
-import { getCurrentProject, getCurrentSession } from "../app/stores/settings-store.js";
-import { clearSession } from "../app/services/session-service.js";
-import { detachAttachedSession } from "../app/services/attach-service.js";
-import { isProjectFolderAllowed } from "../app/services/project-folder-filter.js";
-import { searchSessions } from "../app/services/session-list-service.js";
-import { loadSessionBrowserPage } from "../app/services/session-browser-service.js";
-import { isForegroundBusy } from "../app/services/run-control-service.js";
-import { clearPromptResponseMode } from "../bot/handlers/prompt.js";
-import { replyBusyBlocked } from "../bot/messages/busy-blocked-renderer.js";
-import { alert, cancelMenu, notify } from "../bot/callbacks/feedback.js";
-import { appendInlineMenuCancelButton } from "../bot/menus/inline-menu.js";
+import type { AppContainer } from "../../app/bootstrap/app-container.js";
+import type { InteractionState } from "../../app/types/interaction.js";
+import type { SessionInfo } from "../../app/types/session.js";
+import { formatSessionTitle } from "../../app/formatters/session-title-formatter.js";
+import { getCurrentProject, getCurrentSession } from "../../app/stores/settings-store.js";
+import { clearSession } from "../../app/services/session-service.js";
+import { detachAttachedSession } from "../../app/services/attach-service.js";
+import { isProjectFolderAllowed } from "../../app/services/project-folder-filter.js";
+import { searchSessions } from "../../app/services/session-list-service.js";
+import { loadSessionBrowserPage } from "../../app/services/session-browser-service.js";
+import { isForegroundBusy } from "../../app/services/run-control-service.js";
+import { clearPromptResponseMode } from "../handlers/prompt.js";
+import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
+import { alert, cancelMenu, notify } from "./feedback.js";
+import { appendInlineMenuCancelButton } from "../menus/inline-menu.js";
 import {
   bindSessionDirectories,
   buildSessionSearchView,
-} from "../bot/menus/session-selection-menu.js";
-import { buildSessionBrowserMenuView } from "../bot/menus/session-browser-menu.js";
-import { opencodeClient } from "../opencode/client.js";
-import { config } from "../config.js";
-import { t } from "../i18n/index.js";
-import type { I18nKey } from "../i18n/en.js";
-import { logger } from "../utils/logger.js";
-import { sanitizeText } from "./sanitize.js";
+} from "../menus/session-selection-menu.js";
+import { buildSessionBrowserMenuView } from "../menus/session-browser-menu.js";
+import { opencodeClient } from "../../opencode/client.js";
+import { config } from "../../config.js";
+import { t } from "../../i18n/index.js";
+import type { I18nKey } from "../../i18n/en.js";
+import { logger } from "../../utils/logger.js";
 import {
-  findActiveJobForSession,
   isSessionNotFoundError,
   parseSessionDeleteCallback,
   sessionDeleteCancelCallbackData,
@@ -40,17 +38,16 @@ import {
   SESSION_DELETE_CALLBACK_PREFIX,
   type SessionDeleteClaimFailureReason,
   type SessionDeletePendingConfirmation,
-} from "./session-delete-service.js";
+} from "../../app/services/session-delete-service.js";
 import {
   getSessionDeleteMenu,
   type SessionDeleteMenuEntry,
-} from "./session-delete-menu.js";
+} from "../menus/session-delete-menu.js";
 
 export type SessionDeleteCallbackDeps = Pick<
   AppContainer,
   | "assistantRunState"
   | "attachManager"
-  | "autopilotJobMonitor"
   | "foregroundSessionState"
   | "goalManager"
   | "interactionManager"
@@ -116,8 +113,23 @@ function isMenuActiveForRevision(
   );
 }
 
+const DISPLAY_ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+const DISPLAY_CONTROL_PATTERN = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+
 function displayTitle(title: string, maxLength: number): string {
-  return sanitizeText(formatSessionTitle(title), { maxLength });
+  const cleaned = formatSessionTitle(title)
+    .replace(DISPLAY_ANSI_PATTERN, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(DISPLAY_CONTROL_PATTERN, "")
+    .replace(/\t/g, " ")
+    .replace(/[ \u00a0]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (cleaned.length <= maxLength) return cleaned;
+  if (maxLength <= 1) return cleaned.slice(0, Math.max(0, maxLength));
+  return `${cleaned.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
 function confirmationText(title: string): string {
@@ -517,24 +529,6 @@ async function handleDeleteConfirm(
   if (isForegroundBusy(deps)) {
     sessionDeleteConfirmations.release(token);
     await replyBusyBlocked(ctx);
-    return true;
-  }
-
-  let activeJob;
-  try {
-    activeJob = await findActiveJobForSession(deps.autopilotJobMonitor, pending.sessionId);
-  } catch (error) {
-    logger.warn(
-      `[SessionDelete] Failed to check active Autopilot jobs for session ${pending.sessionId}:`,
-      error,
-    );
-    sessionDeleteConfirmations.release(token);
-    await alert(ctx, "sessions.delete.error");
-    return true;
-  }
-  if (activeJob) {
-    sessionDeleteConfirmations.release(token);
-    await alert(ctx, "sessions.delete.active_job");
     return true;
   }
 

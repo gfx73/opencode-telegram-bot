@@ -4,10 +4,7 @@ import type { InteractionErrorScope } from "../../app/managers/interaction-manag
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import { handleAgentSelect } from "./agent-selection-callback-handler.js";
-import { handleAutopilotCallback } from "./autopilot-jobs-callback-handler.js";
-import { handleMergeCallback } from "./merge-callback-handler.js";
-// autopilot hook: route fork session delete callbacks through src/autopilot (M4).
-import { handleSessionDeleteCallback } from "../../autopilot/session-delete-callback-handler.js";
+import { handleSessionDeleteCallback } from "./session-delete-callback-handler.js";
 import { handleCommandsCallback } from "./command-catalog-callback-handler.js";
 import { handleGoalCallback } from "./goal-callback-handler.js";
 import { handleCompactConfirm, handleCompactDetails } from "./context-control-callback-handler.js";
@@ -68,7 +65,6 @@ function parseCallbackPrefix(data: string): string | null {
 export function registerCallbackRouter(bot: Bot<Context>, deps: CallbackRouterDeps): void {
   const { container } = deps;
   const botDeps = { ...container, bot };
-  // autopilot hook: add Autopilot callback prefixes (for example autopilot:merge) here (M3).
   const routes = new Map<string, CallbackRoute>([
     [
       "agent",
@@ -76,19 +72,6 @@ export function registerCallbackRouter(bot: Bot<Context>, deps: CallbackRouterDe
         name: "agent",
         handlers: [(ctx) => handleAgentSelect(ctx, container)],
         errorScope: "interaction",
-      },
-    ],
-    [
-      "autopilot",
-      {
-        name: "autopilot",
-        // autopilot hook: merge and session delete callbacks share the autopilot prefix (M3b/M4).
-        handlers: [
-          (ctx) => handleMergeCallback(ctx, container),
-          (ctx) => handleSessionDeleteCallback(ctx, container),
-          (ctx) => handleAutopilotCallback(ctx, container),
-        ],
-        errorScope: "none",
       },
     ],
     [
@@ -232,6 +215,14 @@ export function registerCallbackRouter(bot: Bot<Context>, deps: CallbackRouterDe
       {
         name: "settings",
         handlers: [(ctx) => handleSettingsCallback(ctx, container)],
+        errorScope: "none",
+      },
+    ],
+    [
+      "sdel",
+      {
+        name: "sdel",
+        handlers: [(ctx) => handleSessionDeleteCallback(ctx, container)],
         errorScope: "none",
       },
     ],

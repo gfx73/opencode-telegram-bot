@@ -167,44 +167,6 @@ describe("bot/commands/status-command", () => {
     expect(message).not.toContain("Started by bot");
   });
 
-  it("adds an Autopilot active jobs line when integration is enabled", async () => {
-    const monitor = {
-      getJobStore: () => ({
-        getConfiguredRoots: () => ["/projects"],
-        scanJobs: async () => ({
-          projects: [],
-          jobs: [{ status: "running" }, { status: "queued" }, { status: "changed" }],
-        }),
-      }),
-    } as never;
-    const ctx = {
-      chat: { id: 42, type: "private" },
-      message: { text: "/status" },
-      api: {},
-      reply: vi.fn(),
-    } as unknown as Context;
-
-    await statusCommand(ctx as never, createDeps({ autopilotJobMonitor: monitor }));
-
-    const message = mocked.sendBotTextMock.mock.calls[0]?.[0]?.text as string;
-    expect(message).toContain("Autopilot jobs: 2 active");
-    expect(message).toContain(`Bot version: ${botVersion}`);
-  });
-
-  it("omits the Autopilot jobs line when integration is disabled", async () => {
-    const ctx = {
-      chat: { id: 42, type: "private" },
-      message: { text: "/status" },
-      api: {},
-      reply: vi.fn(),
-    } as unknown as Context;
-
-    await statusCommand(ctx as never, createDeps({ autopilotJobMonitor: null }));
-
-    const message = mocked.sendBotTextMock.mock.calls[0]?.[0]?.text as string;
-    expect(message).not.toContain("Autopilot jobs:");
-  });
-
   it("shows main project path and linked worktree when git metadata is available", async () => {
     mocked.getCurrentProjectMock.mockReturnValue({
       id: "p1",

@@ -1,12 +1,5 @@
 import type { Bot, Context } from "grammy";
-import { config } from "../../config.js";
 import { createEventSubscriptionService } from "../../bot/services/event-subscription-service.js";
-import { JobStore, AutopilotJobsStateStore } from "../../autopilot/job-store.js";
-import { JobMonitorService } from "../../autopilot/job-monitor-service.js";
-import { MergeService } from "../../autopilot/merge-service.js";
-import { createDisabledAutopilotConfig } from "../../autopilot/config.js";
-import type { AutopilotConfig } from "../../autopilot/types.js";
-import { getShowAutopilotJobs } from "../stores/settings-store.js";
 import { KeyboardManager } from "../../bot/keyboards/keyboard-manager.js";
 import { OpencodeAutoRestartService } from "../../opencode/auto-restart.js";
 import {
@@ -47,9 +40,6 @@ const HEARTBEAT_LOG_EVERY_TICKS = 6;
 export interface AppContainer {
   readonly assistantRunState: AssistantRunState;
   readonly attachManager: AttachManager;
-  readonly autopilotJobMonitor: JobMonitorService | null;
-  // autopilot hook: expose the owner-confirmed merge service (M3b).
-  readonly autopilotMergeService: MergeService;
   readonly backgroundSessionTracker: BackgroundSessionTracker;
   readonly dashboardCardManager: DashboardCardManager;
   readonly externalUserInputSuppressionManager: ExternalUserInputSuppressionManager;
@@ -99,7 +89,6 @@ export interface AppContainer {
    * is gone: the poll on screen closes as not answered, running lines end, no footer.
    */
   endRunLostWithServer(reason: string): Promise<void>;
-  // autopilot hook: expose the Autopilot job monitor service and its lifecycle here (M1).
   /**
    * Stops ready-restore, the model catalog wait, event listening and the heartbeat,
    * and clears runtime state.
@@ -130,29 +119,9 @@ export function createAppContainer(): AppContainer {
     unsubscribeReadyRestore = null;
   };
 
-  // autopilot hook: expose the Autopilot job monitor service and its lifecycle here (M1).
-  const autopilotConfig = (config as { autopilot?: AutopilotConfig }).autopilot;
-  const autopilotJobMonitor = autopilotConfig?.enabled
-    ? new JobMonitorService({
-        config: autopilotConfig,
-        jobStore: new JobStore({ config: autopilotConfig }),
-        stateStore: new AutopilotJobsStateStore({
-          pruneDays: autopilotConfig.statePruneDays,
-        }),
-        isNotificationsSuppressed: () => !getShowAutopilotJobs(),
-      })
-    : null;
-  const fallbackAutopilotConfig = createDisabledAutopilotConfig();
-  const autopilotMergeService = new MergeService({
-    config: autopilotConfig?.merge ?? fallbackAutopilotConfig.merge,
-    projectRoots: autopilotConfig?.projectRoots ?? fallbackAutopilotConfig.projectRoots,
-  });
-
   const container: AppContainer = {
     assistantRunState: new AssistantRunState(),
     attachManager: new AttachManager(),
-    autopilotJobMonitor,
-    autopilotMergeService,
     backgroundSessionTracker: new BackgroundSessionTracker(),
     dashboardCardManager: new DashboardCardManager(),
     externalUserInputSuppressionManager: new ExternalUserInputSuppressionManager(),
@@ -209,10 +178,6 @@ export function createAppContainer(): AppContainer {
       stopModelCatalogWait();
       eventSubscriptionService.cleanup(reason);
       stopHeartbeat();
-      autopilotMergeService.shutdown("app_shutdown");
-      void autopilotJobMonitor?.stop().catch((error) => {
-        logger.warn("[App] Failed to stop Autopilot job monitor", error);
-      });
     },
   };
 

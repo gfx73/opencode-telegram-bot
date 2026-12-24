@@ -518,7 +518,7 @@ describe("bot/commands/sessions", () => {
     ).toEqual([
       "session:search",
       "session:session-12",
-      expect.stringMatching(/^autopilot:sdel:ask:[0-9a-f]{12}:0$/),
+      expect.stringMatching(/^sdel:ask:[0-9a-f]{12}:0$/),
       "inline:cancel:session",
     ]);
   });
@@ -557,7 +557,7 @@ describe("bot/commands/sessions", () => {
     expect(getKeyboardButtons(command).flat().map((button) => button.callback_data)).toEqual([
       "session:search",
       "session:session-1",
-      expect.stringMatching(/^autopilot:sdel:ask:[0-9a-f]{12}:0$/),
+      expect.stringMatching(/^sdel:ask:[0-9a-f]{12}:0$/),
       "inline:cancel:session",
     ]);
     if (search) {
@@ -892,7 +892,7 @@ describe("bot/commands/sessions", () => {
     expect(rows[1]?.[0]).toMatchObject({ callback_data: "recent:1" });
     expect(rows[1]?.[0]?.text).toContain("↳");
     expect(rows[1]?.[0]?.text).toContain("#queue");
-    expect(rows[1]?.[1]?.callback_data).toMatch(/^autopilot:sdel:ask:/);
+    expect(rows[1]?.[1]?.callback_data).toMatch(/^sdel:ask:/);
     const metadata = container.interactionManager.getSnapshot()?.metadata;
     expect(metadata).toMatchObject({
       menuKind: "recent",

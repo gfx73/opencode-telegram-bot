@@ -244,7 +244,6 @@ export function createBot(
   };
   bot.use((ctx, next) => interactionGuardMiddleware(ctx, next, guardDeps));
 
-  // autopilot hook: register Autopilot commands and callbacks here (M1/M3).
   registerCommandRouter(bot, { container, localCommandRegistry });
   registerCallbackRouter(bot, { container });
   registerMessageRouter(bot, { container, mediaGroups });

@@ -18,7 +18,6 @@ import { zh } from "../../../src/i18n/zh.js";
 import { defined } from "../../helpers/defined.js";
 import {
   SETTINGS_ASSISTANT_FOOTER_CALLBACK,
-  SETTINGS_AUTOPILOT_JOBS_CALLBACK,
   SETTINGS_BACKGROUND_NOTIFICATIONS_CALLBACK,
   SETTINGS_CALLBACK_PREFIX,
   SETTINGS_COMPACT_OUTPUT_CALLBACK,
@@ -46,8 +45,6 @@ const mocked = vi.hoisted(() => ({
   setShowThinkingContentMock: vi.fn(),
   getShowAssistantRunFooterMock: vi.fn(),
   setShowAssistantRunFooterMock: vi.fn(),
-  getShowAutopilotJobsMock: vi.fn(),
-  setShowAutopilotJobsMock: vi.fn(),
   getShowBackgroundSessionNotificationsMock: vi.fn(),
   setShowBackgroundSessionNotificationsMock: vi.fn(),
   getShowConnectionNoticesMock: vi.fn(),
@@ -83,8 +80,6 @@ vi.mock("../../../src/app/stores/settings-store.js", () => ({
   setShowThinkingContent: mocked.setShowThinkingContentMock,
   getShowAssistantRunFooter: mocked.getShowAssistantRunFooterMock,
   setShowAssistantRunFooter: mocked.setShowAssistantRunFooterMock,
-  getShowAutopilotJobs: mocked.getShowAutopilotJobsMock,
-  setShowAutopilotJobs: mocked.setShowAutopilotJobsMock,
   getShowBackgroundSessionNotifications: mocked.getShowBackgroundSessionNotificationsMock,
   setShowBackgroundSessionNotifications: mocked.setShowBackgroundSessionNotificationsMock,
   getShowConnectionNotices: mocked.getShowConnectionNoticesMock,
@@ -123,8 +118,6 @@ describe("bot/commands/settings-command", () => {
     mocked.setShowThinkingContentMock.mockReset();
     mocked.getShowAssistantRunFooterMock.mockReset();
     mocked.setShowAssistantRunFooterMock.mockReset();
-    mocked.getShowAutopilotJobsMock.mockReset().mockReturnValue(true);
-    mocked.setShowAutopilotJobsMock.mockReset();
     mocked.getShowBackgroundSessionNotificationsMock.mockReset();
     mocked.setShowBackgroundSessionNotificationsMock.mockReset();
     mocked.getShowConnectionNoticesMock.mockReset();
@@ -185,10 +178,7 @@ describe("bot/commands/settings-command", () => {
     expect(opts.reply_markup.inline_keyboard[7][0].text).toBe(
       `${t("settings.prompt_queue.label")}: ${t("settings.value.off")}`,
     );
-    expect(opts.reply_markup.inline_keyboard[8][0].text).toBe(
-      `${t("settings.autopilot_jobs.label")}: ${t("settings.value.on")}`,
-    );
-    expect(opts.reply_markup.inline_keyboard[9][0].text).toBe(t("inline.button.close"));
+    expect(opts.reply_markup.inline_keyboard[8][0].text).toBe(t("inline.button.close"));
     expect(JSON.stringify(opts.reply_markup)).not.toContain("pin_session_dashboard");
   });
 
@@ -271,8 +261,6 @@ describe("bot/callbacks/settings-callback-handler", () => {
     mocked.setShowThinkingContentMock.mockReset();
     mocked.getShowAssistantRunFooterMock.mockReset();
     mocked.setShowAssistantRunFooterMock.mockReset();
-    mocked.getShowAutopilotJobsMock.mockReset().mockReturnValue(true);
-    mocked.setShowAutopilotJobsMock.mockReset();
     mocked.getShowBackgroundSessionNotificationsMock.mockReset();
     mocked.setShowBackgroundSessionNotificationsMock.mockReset();
     mocked.getShowConnectionNoticesMock.mockReset();
@@ -563,46 +551,6 @@ describe("bot/callbacks/settings-callback-handler", () => {
         .map((button) => button.text)
         .find((text) => text.startsWith(t("settings.prompt_queue.label")));
     }
-
-    it("toggles the Autopilot job updates setting and returns to settings menu", async () => {
-      mocked.getOutputModeMock.mockReturnValue("full");
-      mocked.getShowThinkingContentMock.mockReturnValue(true);
-      mocked.getTtsModeMock.mockReturnValue("off");
-      mocked.getShowAutopilotJobsMock.mockReturnValueOnce(true).mockReturnValueOnce(false);
-      activateSettingsMenu();
-      const ctx = createCallbackContext(SETTINGS_AUTOPILOT_JOBS_CALLBACK);
-
-      const result = await handleSettingsCallback(ctx, createDeps());
-
-      expect(result).toBe(true);
-      expect(mocked.setShowAutopilotJobsMock).toHaveBeenCalledWith(false);
-      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: t("settings.saved") });
-      const call = defined(vi.mocked(ctx.editMessageText).mock.calls[0]);
-      const rows = call[1]?.reply_markup?.inline_keyboard ?? [];
-      const row = rows.flat().find((button) =>
-        button.text.startsWith(t("settings.autopilot_jobs.label")),
-      );
-      expect(row?.text).toBe(`${t("settings.autopilot_jobs.label")}: ${t("settings.value.off")}`);
-    });
-
-    it("toggles the Autopilot job updates setting from off to on", async () => {
-      mocked.getOutputModeMock.mockReturnValue("compact");
-      mocked.getDeleteCompactProgressOnFinishMock.mockReturnValue(false);
-      mocked.getTtsModeMock.mockReturnValue("off");
-      mocked.getShowAutopilotJobsMock.mockReturnValueOnce(false).mockReturnValueOnce(true);
-      activateSettingsMenu();
-      const ctx = createCallbackContext(SETTINGS_AUTOPILOT_JOBS_CALLBACK);
-
-      await handleSettingsCallback(ctx, createDeps());
-
-      expect(mocked.setShowAutopilotJobsMock).toHaveBeenCalledWith(true);
-      const call = defined(vi.mocked(ctx.editMessageText).mock.calls[0]);
-      const rows = call[1]?.reply_markup?.inline_keyboard ?? [];
-      const row = rows.flat().find((button) =>
-        button.text.startsWith(t("settings.autopilot_jobs.label")),
-      );
-      expect(row?.text).toBe(`${t("settings.autopilot_jobs.label")}: ${t("settings.value.on")}`);
-    });
 
     it.each([
       { current: "off", next: "queue", label: "settings.prompt_queue.queue" },

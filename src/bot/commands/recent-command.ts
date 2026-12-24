@@ -44,7 +44,6 @@ export async function recentCommand(
           sessionIds: rows.map(({ session }) => session.id),
           directories: rows.map(({ session }) => session.directory),
           sessionDirectories: bindSessionDirectories(rows.map(({ session }) => session)),
-          // autopilot hook: bind rendered delete rows to the active menu state (M4).
           sessionDeleteRevision: deleteRevision,
         },
       },

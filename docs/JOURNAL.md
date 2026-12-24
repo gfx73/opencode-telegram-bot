@@ -1,5 +1,24 @@
 # Journal
 
+## 2026-12-24 — Final cleanup: remove Autopilot job/merge/ship integration (task B5)
+
+- Removed the `src/autopilot/` job journal, store, renderer, monitor, merge
+  service/flow, config/sanitize modules, the `/jobs`, `/job`, `/ship`, `/merge`
+  commands and their callback handlers/routes, and the `/settings` job-updates
+  toggle, `/status` active-jobs line, job-specific env config parsing, and job
+  env references; ordinary chat goes straight to the interactive OpenCode agent.
+- Rehomed generic session deletion to `src/app/services/session-delete-service.ts`,
+  `src/bot/menus/session-delete-menu.ts`, and
+  `src/bot/callbacks/session-delete-callback-handler.ts`, with generic
+  `sdel:*` callback data and no job-store dependency; legacy stored
+  `showAutopilotJobs` in `settings.json` is ignored and dropped on load.
+- Cleaned all 14 locale files of obsolete Autopilot command/job/merge/ship
+  keys (including `sessions.delete.active_job`); kept generic session
+  metadata, `/sessions`/`/recent` browser, read-only, deletion, streaming, and
+  background notification behavior.
+- Updated `docs/fork.md`, `README.md`, and tests; replaced the fork bootstrap
+  test with assertions that the removed job/merge/ship layers stay gone.
+
 ## 2026-12-24 — Metadata-based noninteractive session suppression (task B4)
 
 - Replaced the Autopilot job-session registry with a generic metadata cache

@@ -1,18 +1,15 @@
 /**
- * Owner-confirmed session deletion: callback data, pending confirmation
- * tokens, and active Autopilot job references.
+ * Owner-confirmed session deletion: callback data and pending confirmation
+ * tokens.
  *
  * `callback_data` stays within Telegram's 64-byte limit: menu delete buttons
  * carry only a short menu revision and row index, and confirmation buttons
  * carry a single-use UUID token.
  */
 import { randomUUID } from "node:crypto";
-import { isOpencodeNotFoundError } from "../utils/opencode-error.js";
-import { isActiveJobStatus } from "./job-command-helpers.js";
-import type { JobMonitorService } from "./job-monitor-service.js";
-import type { JobRecord } from "./types.js";
+import { isOpencodeNotFoundError } from "../../utils/opencode-error.js";
 
-export const SESSION_DELETE_CALLBACK_PREFIX = "autopilot:sdel:";
+export const SESSION_DELETE_CALLBACK_PREFIX = "sdel:";
 const SESSION_DELETE_ASK_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}ask:`;
 const SESSION_DELETE_CONFIRM_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}ok:`;
 const SESSION_DELETE_CANCEL_PREFIX = `${SESSION_DELETE_CALLBACK_PREFIX}no:`;
@@ -254,18 +251,6 @@ export const sessionDeleteConfirmations = new SessionDeleteConfirmationStore();
 
 export function resetSessionDeleteConfirmationsForTests(): void {
   sessionDeleteConfirmations.clear();
-}
-
-/** Active (non-terminal) Autopilot job that still needs this session. */
-export async function findActiveJobForSession(
-  monitor: Pick<JobMonitorService, "getJobStore"> | null | undefined,
-  sessionId: string,
-): Promise<JobRecord | null> {
-  if (!monitor) return null;
-  const jobStore = monitor.getJobStore();
-  if (jobStore.getConfiguredRoots().length === 0) return null;
-  const jobs = await jobStore.listJobs();
-  return jobs.find((job) => job.sessionId === sessionId && isActiveJobStatus(job.status)) ?? null;
 }
 
 export function isSessionNotFoundError(error: unknown): boolean {
