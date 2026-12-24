@@ -48,6 +48,46 @@ describe("/recent and picker", () => {
     expect(empty.reply).toHaveBeenCalledWith(expect.stringContaining("No sessions"));
   });
 
+  it("renders nested task rows and tags through the shared browser renderer", async () => {
+    const deps = createTestAppContainer();
+    mocked.rows.mockResolvedValueOnce([
+      {
+        session: { id: "ses_chat", title: "Chat", directory: "/one", time: { created: 1, updated: 3 }, metadata: {} },
+        status: "idle",
+      },
+      {
+        session: {
+          id: "task",
+          title: "Queued task",
+          directory: "/one",
+          time: { created: 1, updated: 2 },
+          metadata: { sessionUi: { origin: "ses_chat", tags: ["queue"] } },
+        },
+        status: "running",
+      },
+    ]);
+    const ctx = context();
+    await recentCommand(ctx as never, deps);
+
+    const [, options] = (ctx.reply as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      { reply_markup: { inline_keyboard: Array<Array<{ text: string; callback_data?: string }>> } },
+    ];
+    const keyboardRows = options.reply_markup.inline_keyboard;
+    expect(keyboardRows[0]?.[0]).toMatchObject({ callback_data: "recent:0" });
+    expect(keyboardRows[0]?.[0]?.text).toContain("Chat");
+    expect(keyboardRows[1]?.[0]).toMatchObject({ callback_data: "recent:1" });
+    expect(keyboardRows[1]?.[0]?.text).toContain("↳");
+    expect(keyboardRows[1]?.[0]?.text).toContain("#queue");
+    expect(keyboardRows[1]?.[0]?.text).toContain("⏳");
+    expect(deps.interactionManager.getSnapshot()?.metadata).toMatchObject({
+      menuKind: "recent",
+      scope: "all",
+      sessionIds: ["ses_chat", "task"],
+      directories: ["/one", "/one"],
+    });
+  });
+
   it("switches to another worktree and uses the existing selection preview", async () => {
     const deps = createTestAppContainer();
     startInteractionForTest(deps.interactionManager, {
@@ -59,6 +99,37 @@ describe("/recent and picker", () => {
     expect(await handleRecentSelect(ctx, { ...deps, bot: {} } as never)).toBe(true);
     expect(mocked.switch).toHaveBeenCalledWith(ctx, { id: "project", worktree: "/linked", name: "/linked" }, "recent_project_switched", expect.anything());
     expect(mocked.select).toHaveBeenCalledWith(ctx, expect.anything(), "s1", expect.objectContaining({ postSelectAction: "preview" }));
+  });
+
+  it("opens a nested task row from another project by its row index", async () => {
+    mocked.currentProject = { worktree: "/one" };
+    const deps = createTestAppContainer();
+    startInteractionForTest(deps.interactionManager, {
+      kind: "inline", expectedInput: "callback",
+      metadata: {
+        menuKind: "recent", messageId: 20, scope: "all",
+        sessionIds: ["ses_chat", "task"],
+        directories: ["/one", "/two"],
+      },
+    });
+    mocked.get.mockResolvedValue({
+      data: { id: "task", projectID: "project-2", directory: "/two", time: { updated: 10 } },
+      error: null,
+    });
+    const ctx = context("recent:1");
+    expect(await handleRecentSelect(ctx, { ...deps, bot: {} } as never)).toBe(true);
+    expect(mocked.switch).toHaveBeenCalledWith(
+      ctx,
+      { id: "project-2", worktree: "/two", name: "/two" },
+      "recent_project_switched",
+      expect.anything(),
+    );
+    expect(mocked.select).toHaveBeenCalledWith(
+      ctx,
+      expect.anything(),
+      "task",
+      expect.objectContaining({ postSelectAction: "preview" }),
+    );
   });
 
   it("rejects stale rows and leaves the current project untouched", async () => {

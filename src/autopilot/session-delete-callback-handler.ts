@@ -12,8 +12,8 @@ import { getCurrentProject, getCurrentSession } from "../app/stores/settings-sto
 import { clearSession } from "../app/services/session-service.js";
 import { detachAttachedSession } from "../app/services/attach-service.js";
 import { isProjectFolderAllowed } from "../app/services/project-folder-filter.js";
-import { loadSessionPage, searchSessions } from "../app/services/session-list-service.js";
-import { loadRecentSessions } from "../app/services/recent-sessions-service.js";
+import { searchSessions } from "../app/services/session-list-service.js";
+import { loadSessionBrowserPage } from "../app/services/session-browser-service.js";
 import { isForegroundBusy } from "../app/services/run-control-service.js";
 import { clearPromptResponseMode } from "../bot/handlers/prompt.js";
 import { replyBusyBlocked } from "../bot/messages/busy-blocked-renderer.js";
@@ -22,9 +22,8 @@ import { appendInlineMenuCancelButton } from "../bot/menus/inline-menu.js";
 import {
   bindSessionDirectories,
   buildSessionSearchView,
-  buildSessionSelectionMenuView,
 } from "../bot/menus/session-selection-menu.js";
-import { buildRecentMenu } from "../bot/menus/recent-selection-menu.js";
+import { buildSessionBrowserMenuView } from "../bot/menus/session-browser-menu.js";
 import { opencodeClient } from "../opencode/client.js";
 import { config } from "../config.js";
 import { t } from "../i18n/index.js";
@@ -259,12 +258,22 @@ async function refreshMenuAfterDelete(
       if (!project) return;
       const pageSize = menu.refresh.pageSize || config.bot.sessionsListLimit;
       let page = menu.refresh.page;
-      let pageData = await loadSessionPage(project, page, pageSize);
-      while (page > 0 && pageData.sessions.length === 0) {
+      let browserPage = await loadSessionBrowserPage({
+        scope: "project",
+        project,
+        page,
+        pageSize,
+      });
+      while (page > 0 && browserPage.rows.length === 0) {
         page -= 1;
-        pageData = await loadSessionPage(project, page, pageSize);
+        browserPage = await loadSessionBrowserPage({
+          scope: "project",
+          project,
+          page,
+          pageSize,
+        });
       }
-      if (pageData.sessions.length === 0) {
+      if (browserPage.rows.length === 0) {
         const emptyText = t(
           isProjectFolderAllowed(project.worktree) ? "sessions.empty" : "sessions.empty_filtered",
         );
@@ -274,7 +283,8 @@ async function refreshMenuAfterDelete(
         clearMatchingInteraction(deps, pending, menu);
         return;
       }
-      const view = buildSessionSelectionMenuView(pageData, pageSize);
+      const rows = browserPage.rows;
+      const view = buildSessionBrowserMenuView(browserPage);
       appendInlineMenuCancelButton(view.keyboard, "session");
       await ctx.api.editMessageText(chatId, messageId, view.text, {
         reply_markup: view.keyboard,
@@ -283,22 +293,32 @@ async function refreshMenuAfterDelete(
         ...baseInteraction.metadata,
         menuKind: "session",
         messageId,
-        sessionDirectories: bindSessionDirectories(pageData.sessions),
+        scope: "project",
+        sessionIds: rows.map(({ session }) => session.id),
+        directories: rows.map(({ session }) => session.directory),
+        sessionDirectories: bindSessionDirectories(rows.map(({ session }) => session)),
         sessionDeleteRevision: view.deleteRevision,
       });
       return;
     }
 
     if (menu.kind === "recent") {
-      const rows = await loadRecentSessions(config.bot.sessionsListLimit);
-      if (rows.length === 0) {
+      const pageSize = menu.refresh.pageSize || config.bot.sessionsListLimit;
+      let page = menu.refresh.page;
+      let browserPage = await loadSessionBrowserPage({ scope: "all", page, pageSize });
+      while (page > 0 && browserPage.rows.length === 0) {
+        page -= 1;
+        browserPage = await loadSessionBrowserPage({ scope: "all", page, pageSize });
+      }
+      if (browserPage.rows.length === 0) {
         await ctx.api.editMessageText(chatId, messageId, t("recent.empty"), {
           reply_markup: { inline_keyboard: [] },
         });
         clearMatchingInteraction(deps, pending, menu);
         return;
       }
-      const view = buildRecentMenu(rows);
+      const rows = browserPage.rows;
+      const view = buildSessionBrowserMenuView(browserPage);
       appendInlineMenuCancelButton(view.keyboard, "recent");
       await ctx.api.editMessageText(chatId, messageId, view.text, {
         reply_markup: view.keyboard,
@@ -307,8 +327,10 @@ async function refreshMenuAfterDelete(
         ...baseInteraction.metadata,
         menuKind: "recent",
         messageId,
+        scope: "all",
         sessionIds: rows.map(({ session }) => session.id),
         directories: rows.map(({ session }) => session.directory),
+        sessionDirectories: bindSessionDirectories(rows.map(({ session }) => session)),
         sessionDeleteRevision: view.deleteRevision,
       });
       return;

@@ -1,17 +1,20 @@
 import { InlineKeyboard } from "grammy";
-import { getDateLocale, t } from "../../i18n/index.js";
-import { formatSessionTitle } from "../../app/formatters/session-title-formatter.js";
+import { t } from "../../i18n/index.js";
 import type { SessionListItem, SessionPage } from "../../app/services/session-list-service.js";
-import { getCurrentSession } from "../../app/stores/settings-store.js";
+import type {
+  SessionBrowserRow,
+  SessionBrowserStatus,
+} from "../../app/services/session-browser-service.js";
+import { parseSessionUiMetadata } from "../../app/services/session-ui-metadata.js";
 import type { BackgroundSessionNotificationKind } from "../../app/managers/background-session-manager.js";
 import { newInlineRowRevision } from "./inline-row-revision.js";
-// autopilot hook: add the fork's session delete action to rendered menus (M4).
 import {
-  appendSessionDeleteButton,
-  registerSessionDeleteMenu,
-} from "../../autopilot/session-delete-menu.js";
+  SESSION_CALLBACK_PREFIX,
+  buildSessionBrowserKeyboard,
+  buildSessionBrowserMenuView,
+} from "./session-browser-menu.js";
+export { SESSION_CALLBACK_PREFIX };
 
-export const SESSION_CALLBACK_PREFIX = "session:";
 /** A session title never approaches this; the cap keeps a typed query sendable. */
 export const SESSION_SEARCH_QUERY_MAX_LENGTH = 100;
 const SESSION_PAGE_CALLBACK_PREFIX = "session:page:";
@@ -37,10 +40,6 @@ const BACKGROUND_SESSION_KIND_BY_CALLBACK_MARKER: Record<string, BackgroundSessi
   p: "permission_asked",
   c: "context_compacted",
 };
-
-function buildSessionPageCallback(page: number): string {
-  return `${SESSION_PAGE_CALLBACK_PREFIX}${page}`;
-}
 
 export function parseSessionPageCallback(data: string): number | null {
   if (!data.startsWith(SESSION_PAGE_CALLBACK_PREFIX)) {
@@ -103,83 +102,26 @@ export function buildBackgroundSessionOpenKeyboard(
   );
 }
 
-function formatSessionsSelectText(page: number): string {
-  if (page === 0) {
-    return t("sessions.select");
-  }
-
-  return t("sessions.select_page", { page: page + 1 });
-}
-
-export function bindSessionDirectories(sessions: SessionListItem[]): Map<string, string> {
+export function bindSessionDirectories(
+  sessions: ReadonlyArray<{ id: string; directory: string }>,
+): Map<string, string> {
   return new Map(sessions.map(({ id, directory }) => [id, directory]));
 }
 
-function buildSessionsKeyboard(
-  pageData: SessionPage,
-  pageSize: number,
-  searchRevision?: string,
-  searchQuery?: string,
-): { keyboard: InlineKeyboard; deleteRevision: string } {
-  const keyboard = new InlineKeyboard();
-  const localeForDate = getDateLocale();
-  const pageStartIndex = pageData.page * pageSize;
-  const currentId = getCurrentSession()?.id;
-  // autopilot hook: register the rendered rows for session deletion (M4).
-  const deleteMenu = registerSessionDeleteMenu({
-    kind: searchRevision ? "session-search" : "session",
-    rows: pageData.sessions.map((session) => ({
-      sessionId: session.id,
-      directory: session.directory,
-      title: session.title,
-    })),
-    refresh: {
-      page: pageData.page,
-      pageSize,
-      ...(searchQuery !== undefined ? { query: searchQuery } : {}),
-    },
-  });
-
-  if (!searchRevision) keyboard.text(t("sessions.search.button"), "session:search").row();
-
-  pageData.sessions.forEach((session, index) => {
-    const date = new Date(session.time.created).toLocaleDateString(localeForDate);
-    const marker = session.id === currentId ? `${t("sessions.current_marker")} ` : "";
-    const label = `${pageStartIndex + index + 1}. ${marker}${formatSessionTitle(session.title)} (${date})`;
-    keyboard.text(
-      label,
-      searchRevision
-        ? `session:search:result:${searchRevision}:${pageStartIndex + index}`
-        : `${SESSION_CALLBACK_PREFIX}${session.id}`,
-    );
-    // autopilot hook: offer explicit session deletion beside each row (M4).
-    appendSessionDeleteButton(keyboard, deleteMenu.revision, index);
-    keyboard.row();
-  });
-
-  if (pageData.page > 0) {
-    keyboard.text(
-      t("sessions.button.prev_page"),
-      searchRevision
-        ? `session:search:page:${pageData.page - 1}`
-        : buildSessionPageCallback(pageData.page - 1),
-    );
-  }
-
-  if (pageData.hasNext) {
-    keyboard.text(
-      t("sessions.button.next_page"),
-      searchRevision
-        ? `session:search:page:${pageData.page + 1}`
-        : buildSessionPageCallback(pageData.page + 1),
-    );
-  }
-
-  if (pageData.page > 0 || pageData.hasNext) {
-    keyboard.row();
-  }
-
-  return { keyboard, deleteRevision: deleteMenu.revision };
+function toDisplayRow(
+  session: SessionListItem,
+  status: SessionBrowserStatus = "idle",
+): SessionBrowserRow {
+  const sessionUi =
+    session.sessionUi !== undefined ? session.sessionUi : parseSessionUiMetadata(session.metadata);
+  return {
+    session: { ...session, sessionUi },
+    kind: sessionUi === null ? "chat" : "task",
+    depth: 0,
+    status,
+    tags: sessionUi?.tags ?? [],
+    readOnly: false,
+  };
 }
 
 export function buildSessionSearchView(
@@ -187,19 +129,21 @@ export function buildSessionSearchView(
   query: string,
   page: number,
   pageSize: number,
+  statuses?: Map<string, SessionBrowserStatus>,
 ) {
   const start = page * pageSize;
   const rowRevision = newInlineRowRevision();
-  const { keyboard, deleteRevision } = buildSessionsKeyboard(
-    {
-      sessions: sessions.slice(start, start + pageSize),
-      page,
-      hasNext: sessions.length > start + pageSize,
-    },
+  const pageSessions = sessions.slice(start, start + pageSize);
+  const { keyboard, deleteRevision } = buildSessionBrowserKeyboard({
+    rows: pageSessions.map((session) => toDisplayRow(session, statuses?.get(session.id))),
+    scope: "project",
+    page,
     pageSize,
-    rowRevision,
-    query,
-  );
+    hasNext: sessions.length > start + pageSize,
+    searchRevision: rowRevision,
+    searchQuery: query,
+    showSearchButton: false,
+  });
   keyboard
     .text(t("sessions.search.again"), "session:search:again")
     .text(t("sessions.search.cancel"), "session:search:cancel");
@@ -216,10 +160,11 @@ export function buildSessionSelectionMenuView(
   pageData: SessionPage,
   pageSize: number,
 ): { text: string; keyboard: InlineKeyboard; deleteRevision: string } {
-  const { keyboard, deleteRevision } = buildSessionsKeyboard(pageData, pageSize);
-  return {
-    text: formatSessionsSelectText(pageData.page),
-    keyboard,
-    deleteRevision,
-  };
+  return buildSessionBrowserMenuView({
+    scope: "project",
+    page: pageData.page,
+    pageSize,
+    hasNext: pageData.hasNext,
+    rows: pageData.sessions.map((session) => toDisplayRow(session)),
+  });
 }

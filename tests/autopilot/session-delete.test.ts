@@ -3,6 +3,7 @@ import type { Context } from "grammy";
 import type { AppContainer } from "../../src/app/bootstrap/app-container.js";
 import type { SessionListItem } from "../../src/app/services/session-list-service.js";
 import type { RecentSession } from "../../src/app/services/recent-sessions-service.js";
+import type { SessionBrowserRow } from "../../src/app/services/session-browser-service.js";
 import { createTestAppContainer } from "../helpers/app-container.js";
 import { t } from "../../src/i18n/index.js";
 import {
@@ -31,9 +32,8 @@ const mocked = vi.hoisted(() => ({
   clearSession: vi.fn(),
   detachAttachedSession: vi.fn(),
   clearPromptResponseMode: vi.fn(),
-  loadSessionPage: vi.fn(),
+  loadSessionBrowserPage: vi.fn(),
   searchSessions: vi.fn(),
-  loadRecentSessions: vi.fn(),
 }));
 
 vi.mock("../../src/opencode/client.js", () => ({
@@ -63,12 +63,11 @@ vi.mock("../../src/bot/handlers/prompt.js", () => ({
 }));
 
 vi.mock("../../src/app/services/session-list-service.js", () => ({
-  loadSessionPage: mocked.loadSessionPage,
   searchSessions: mocked.searchSessions,
 }));
 
-vi.mock("../../src/app/services/recent-sessions-service.js", () => ({
-  loadRecentSessions: mocked.loadRecentSessions,
+vi.mock("../../src/app/services/session-browser-service.js", () => ({
+  loadSessionBrowserPage: mocked.loadSessionBrowserPage,
 }));
 
 type SessionRow = SessionListItem;
@@ -170,6 +169,21 @@ function openSessionMenu(
     },
   });
   return view;
+}
+
+function makeBrowserRow(
+  session: SessionRow,
+  overrides: Partial<SessionBrowserRow> = {},
+): SessionBrowserRow {
+  return {
+    session: { ...session, sessionUi: null },
+    kind: "chat",
+    depth: 0,
+    status: "idle",
+    tags: [],
+    readOnly: false,
+    ...overrides,
+  };
 }
 
 function toRecentSession(session: SessionRow): RecentSession {
@@ -309,9 +323,8 @@ describe("Autopilot session deletion flow", () => {
     mocked.clearSession.mockReset();
     mocked.detachAttachedSession.mockReset();
     mocked.clearPromptResponseMode.mockReset();
-    mocked.loadSessionPage.mockReset();
+    mocked.loadSessionBrowserPage.mockReset();
     mocked.searchSessions.mockReset();
-    mocked.loadRecentSessions.mockReset();
 
     mocked.getCurrentProject.mockReturnValue({ id: "project-1", worktree: "/repo", name: "Repo" });
     mocked.getCurrentSession.mockReturnValue(null);
@@ -362,10 +375,12 @@ describe("Autopilot session deletion flow", () => {
     const sessions = [makeSession(1), makeSession(2)];
     const view = openSessionMenu(container, sessions);
     const { confirmData, token } = await askAndGetConfirmation(container, view);
-    mocked.loadSessionPage.mockResolvedValue({
-      sessions: [makeSession(2)],
+    mocked.loadSessionBrowserPage.mockResolvedValue({
+      scope: "project",
       page: 0,
+      pageSize: 2,
       hasNext: false,
+      rows: [makeBrowserRow(makeSession(2))],
     });
 
     const confirm = createContext(confirmData, { messageId: 500 });
@@ -415,19 +430,37 @@ describe("Autopilot session deletion flow", () => {
     const container = createDeps();
     const view = openSessionMenu(container, [makeSession(3)], { page: 1, pageSize: 2 });
     const { confirmData } = await askAndGetConfirmation(container, view);
-    mocked.loadSessionPage
-      .mockResolvedValueOnce({ sessions: [], page: 1, hasNext: false })
+    mocked.loadSessionBrowserPage
       .mockResolvedValueOnce({
-        sessions: [makeSession(1), makeSession(2)],
+        scope: "project",
+        page: 1,
+        pageSize: 2,
+        hasNext: false,
+        rows: [],
+      })
+      .mockResolvedValueOnce({
+        scope: "project",
         page: 0,
+        pageSize: 2,
         hasNext: true,
+        rows: [makeBrowserRow(makeSession(1)), makeBrowserRow(makeSession(2))],
       });
 
     const confirm = createContext(confirmData, { messageId: 500 });
     await handleSessionDeleteCallback(confirm.ctx, container);
 
-    expect(mocked.loadSessionPage).toHaveBeenNthCalledWith(1, expect.anything(), 1, 2);
-    expect(mocked.loadSessionPage).toHaveBeenNthCalledWith(2, expect.anything(), 0, 2);
+    expect(mocked.loadSessionBrowserPage).toHaveBeenNthCalledWith(1, {
+      scope: "project",
+      project: expect.anything(),
+      page: 1,
+      pageSize: 2,
+    });
+    expect(mocked.loadSessionBrowserPage).toHaveBeenNthCalledWith(2, {
+      scope: "project",
+      project: expect.anything(),
+      page: 0,
+      pageSize: 2,
+    });
     expect(confirm.apiEditMessageText).toHaveBeenCalledWith(
       42,
       20,
@@ -454,10 +487,12 @@ describe("Autopilot session deletion flow", () => {
     const clearRunSpy = vi.spyOn(container.assistantRunState, "clearRun");
     const view = openSessionMenu(container, [makeSession(1), makeSession(2)]);
     const { confirmData } = await askAndGetConfirmation(container, view);
-    mocked.loadSessionPage.mockResolvedValue({
-      sessions: [makeSession(2)],
+    mocked.loadSessionBrowserPage.mockResolvedValue({
+      scope: "project",
       page: 0,
+      pageSize: 2,
       hasNext: false,
+      rows: [makeBrowserRow(makeSession(2))],
     });
 
     const confirm = createContext(confirmData, { messageId: 500 });
@@ -566,10 +601,12 @@ describe("Autopilot session deletion flow", () => {
       data: null,
       error: { name: "NotFoundError", data: { message: "Session not found" } },
     });
-    mocked.loadSessionPage.mockResolvedValue({
-      sessions: [makeSession(2)],
+    mocked.loadSessionBrowserPage.mockResolvedValue({
+      scope: "project",
       page: 0,
+      pageSize: 2,
       hasNext: false,
+      rows: [makeBrowserRow(makeSession(2))],
     });
 
     const confirm = createContext(confirmData, { messageId: 500 });
@@ -605,7 +642,13 @@ describe("Autopilot session deletion flow", () => {
     const sessions = [makeSession(1), makeSession(2)];
     const view = openRecentMenu(container, sessions);
     const { confirmData } = await askAndGetConfirmation(container, view);
-    mocked.loadRecentSessions.mockResolvedValue([toRecentSession(makeSession(2))]);
+    mocked.loadSessionBrowserPage.mockResolvedValue({
+      scope: "all",
+      page: 0,
+      pageSize: 2,
+      hasNext: false,
+      rows: [makeBrowserRow(makeSession(2))],
+    });
 
     const confirm = createContext(confirmData, { messageId: 500 });
     expect(await handleSessionDeleteCallback(confirm.ctx, container)).toBe(true);
