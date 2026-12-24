@@ -1,6 +1,6 @@
 {
   "name": "@gfx73/opencode-telegram-bot",
-  "version": "0.31.0-autopilot.10",
+  "version": "0.31.0-autopilot.11",
   "description": "Autopilot fork of the Telegram bot client for OpenCode to run and monitor coding tasks from chat.",
   "type": "module",
   "main": "./dist/index.js",
