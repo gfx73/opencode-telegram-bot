@@ -225,14 +225,17 @@ now share one browser service and renderer:
   `session.get` and either included as a chat group or shown as orphan root
   rows, including origin chats in missing folders. Manual root tasks stay root
   rows and subagents are never rows.
-- `src/bot/menus/session-browser-menu.ts` renders the same full-width-row inline
-  keyboard for both scopes and search results: each session gets one full-width
-  row button with the status glyph first, an explicit localized task marker
-  (`↳ task` for tasks nested under their chat and `[task]` for standalone/root
-  tasks), the localized `read-only` badge before the title, tags after the
-  title, and the date for project/search rows or the project name for recent
-  rows. Menu text carries a status legend and a short localized legend
-  explaining chat and task rows. There is one `🗑 Delete session` entry below
+- `src/bot/menus/session-browser-menu.ts` renders the same clean inline
+  keyboard for both scopes and search results: menu text is only the heading
+  (no status/task legends), and each session gets one full-width numbered row
+  button whose title comes first — after the status glyph and any explicit
+  localized task marker (`↳ task` for tasks nested under their chat and
+  `[task]` for standalone/root tasks) — followed by compact trailing metadata
+  (`, `-separated current marker, localized `read-only` badge, tags, and the
+  date for project/search rows; recent rows carry the project name before the
+  title). Metadata never pushes the title out of the button: title truncation
+  takes priority and metadata parts are appended with `, ` separators only
+  while they fit within Telegram's 64-character limit. There is one `🗑 Delete session` entry below
   the rows (opening the delete picker) and paging via `session:page:<n>`; no
   per-row delete button competes with the title width. `/sessions` keeps search
   and `session:<id>` callbacks; `/recent` keeps `recent:<index>` callbacks and

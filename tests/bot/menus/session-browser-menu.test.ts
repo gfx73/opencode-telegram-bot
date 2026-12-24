@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildSessionBrowserMenuView,
-  formatSessionBrowserLegend,
   SESSION_BROWSER_STATUS_GLYPHS,
 } from "../../../src/bot/menus/session-browser-menu.js";
 import { buildSessionSearchView } from "../../../src/bot/menus/session-selection-menu.js";
@@ -70,7 +69,7 @@ describe("bot/menus/session-browser-menu", () => {
     mocked.currentSessionId = undefined;
   });
 
-  it("renders full-width rows with status, tags, nesting, a legend and one delete entry", () => {
+  it("renders clean title-first rows with status, metadata, nesting and one delete entry", () => {
     mocked.currentSessionId = "ses_chat";
     const view = buildSessionBrowserMenuView(
       page({
@@ -93,14 +92,15 @@ describe("bot/menus/session-browser-menu", () => {
     );
 
     const all = buttons(view);
-    expect(view.text).toContain(t("sessions.select_page", { page: 2 }));
-    expect(view.text).toContain(`🔔 ${t("recent.status.unread")}`);
-    expect(view.text).toContain(formatSessionBrowserLegend());
+    expect(view.text).toBe(t("sessions.select_page", { page: 2 }));
     expect(all[0]?.callback_data).toBe("session:search");
     expect(all[1]?.callback_data).toBe("session:ses_chat");
     expect(all[1]?.text).toContain(SESSION_BROWSER_STATUS_GLYPHS.running);
-    expect(all[1]?.text).toContain(t("sessions.current_marker"));
     expect(all[1]?.text).toContain("Title ses_chat");
+    expect(all[1]?.text!.indexOf("Title ses_chat")).toBeLessThan(
+      all[1]!.text!.indexOf(t("sessions.current_marker")),
+    );
+    expect(all[1]?.text).toContain(t("sessions.current_marker"));
     expect(all[1]?.text).toContain("#queue #issue:16");
     expect(all[2]?.callback_data).toBe("session:task-1");
     expect(all[2]?.text).toContain(`↳ ${t("sessions.browser.task")}`);
@@ -131,7 +131,7 @@ describe("bot/menus/session-browser-menu", () => {
     );
   });
 
-  it("renders a localized read-only badge early on missing-folder rows in both scopes", () => {
+  it("renders a localized read-only badge after the title on missing-folder rows in both scopes", () => {
     const goneSession = {
       id: "ses_gone",
       title: "Gone",
@@ -148,8 +148,8 @@ describe("bot/menus/session-browser-menu", () => {
       (button) => button.callback_data === "session:ses_gone",
     );
     expect(projectButton?.text).toContain(t("sessions.read_only_badge"));
-    expect(projectButton!.text.indexOf(t("sessions.read_only_badge"))).toBeLessThan(
-      projectButton!.text.indexOf("Gone"),
+    expect(projectButton!.text.indexOf("Gone")).toBeLessThan(
+      projectButton!.text.indexOf(t("sessions.read_only_badge")),
     );
 
     const allView = buildSessionBrowserMenuView(
@@ -190,7 +190,7 @@ describe("bot/menus/session-browser-menu", () => {
     expect(result?.text).toContain(t("sessions.read_only_badge"));
     expect(result?.text).toContain(`[${t("sessions.browser.task")}]`);
     expect(result?.text).toContain("#queue");
-    expect(view.text).toContain(formatSessionBrowserLegend());
+    expect(view.text).toBe(t("sessions.search.results", { query: "gone" }));
     expect(deletePickerButtons(view)).toHaveLength(1);
   });
 
@@ -230,9 +230,7 @@ describe("bot/menus/session-browser-menu", () => {
     );
 
     const all = buttons(view);
-    expect(view.text).toContain(t("recent.heading"));
-    expect(view.text).toContain(`🔔 ${t("recent.status.unread")}`);
-    expect(view.text).toContain(formatSessionBrowserLegend());
+    expect(view.text).toBe(t("recent.heading"));
     expect(all[0]).toMatchObject({ callback_data: "recent:0" });
     expect(all[0]?.text).toContain(`${SESSION_BROWSER_STATUS_GLYPHS.question} [alpha]`);
     expect(all[0]?.text).toContain("Chat");

@@ -42,9 +42,7 @@ describe("recent session buttons", () => {
     expect(parseSessionDeleteCallback(callbackDataOf(deleteButtons[0]!))).toMatchObject({
       action: "pick",
     });
-    expect(text).toContain("⏳");
-    expect(text).toContain("🔐");
-    expect(text).toContain(t("sessions.browser.legend", { task: t("sessions.browser.task") }));
+    expect(text).toBe(t("recent.heading"));
   });
 
   it("keeps the differing parent segment visible when project paths are long", () => {
@@ -93,14 +91,15 @@ describe("recent session buttons", () => {
     expect(keyboard.inline_keyboard.flat().every((button) => [...button.text].length <= 64)).toBe(true);
   });
 
-  it("shows an unread reply with its own symbol in the buttons and the legend", () => {
+  it("shows an unread reply with its own symbol in the buttons", () => {
     const { keyboard, text } = buildRecentMenu([row("u", "/repo", "unread")]);
     expect(
       keyboard.inline_keyboard
         .flat()
         .find((button) => callbackDataOf(button) === "recent:0")?.text,
     ).toContain("🔔 [repo]");
-    expect(text).toContain(`🔔 ${t("recent.status.unread")}`);
+    expect(text).toBe(t("recent.heading"));
+    expect(text).not.toContain(t("recent.status.unread"));
   });
 
   it("shows a session OpenCode has not named yet as a new session", () => {

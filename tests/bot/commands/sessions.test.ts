@@ -8,10 +8,7 @@ import {
 } from "../../../src/bot/callbacks/session-callback-handler.js";
 import { sessionsCommand } from "../../../src/bot/commands/sessions-command.js";
 import { buildBackgroundSessionOpenKeyboard } from "../../../src/bot/menus/session-selection-menu.js";
-import {
-  SESSION_BROWSER_STATUS_GLYPHS,
-  formatSessionBrowserLegend,
-} from "../../../src/bot/menus/session-browser-menu.js";
+import { SESSION_BROWSER_STATUS_GLYPHS } from "../../../src/bot/menus/session-browser-menu.js";
 import { t } from "../../../src/i18n/index.js";
 import { config } from "../../../src/config.js";
 import { handleSearchCancel } from "../../../src/bot/callbacks/search-interaction.js";
@@ -373,15 +370,13 @@ describe("bot/commands/sessions", () => {
     } as unknown as Context;
     await handleSessionSearchTextInput(text, createDeps());
     expect(mocked.sessionListMock).toHaveBeenCalledWith({ project: "project-1", roots: true });
-    expect(text.reply).toHaveBeenCalledWith(
-      `${t("sessions.search.results", { query: " SESSION " })}\n\n${formatSessionBrowserLegend()}`,
-    );
+    expect(text.reply).toHaveBeenCalledWith(t("sessions.search.results", { query: " SESSION " }));
     expect(text.api.editMessageReplyMarkup).toHaveBeenCalledWith(111, 457);
     const page = createCallbackContext("session:search:page:1", 456);
     await handleSessionSearchCallback(page, createDeps());
     await vi.waitFor(() =>
       expect(page.editMessageText).toHaveBeenCalledWith(
-        `${t("sessions.search.results_page", { query: " SESSION ", page: 2 })}\n\n${formatSessionBrowserLegend()}`,
+        t("sessions.search.results_page", { query: " SESSION ", page: 2 }),
         expect.anything(),
       ),
     );
@@ -399,12 +394,14 @@ describe("bot/commands/sessions", () => {
     await sessionsCommand(ctx as never, createDeps());
 
     const rows = getKeyboardButtons(ctx);
-    expect(rows[1]?.[0]?.text).toContain(`1. ${SESSION_BROWSER_STATUS_GLYPHS.idle} Session 1 (`);
-    expect(
-      rows[2]?.[0]?.text?.startsWith(
-        `2. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("sessions.current_marker")} Session 2 (`,
-      ),
-    ).toBe(true);
+    const first = rows[1]?.[0]?.text ?? "";
+    const second = rows[2]?.[0]?.text ?? "";
+    expect(first).toContain(`1. ${SESSION_BROWSER_STATUS_GLYPHS.idle} Session 1`);
+    expect(second).toContain(`2. ${SESSION_BROWSER_STATUS_GLYPHS.idle} Session 2`);
+    expect(second).toContain(t("sessions.current_marker"));
+    expect(second.indexOf("Session 2")).toBeLessThan(
+      second.indexOf(t("sessions.current_marker")),
+    );
   });
 
   it("marks the attached session on a later page of search results", async () => {
@@ -430,11 +427,12 @@ describe("bot/commands/sessions", () => {
     const pageOptions = (page.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as {
       reply_markup: { inline_keyboard: Array<Array<{ text: string; callback_data?: string }>> };
     };
-    expect(
-      pageOptions.reply_markup.inline_keyboard[1]?.[0]?.text?.startsWith(
-        `12. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("sessions.current_marker")} Session 12 (`,
-      ),
-    ).toBe(true);
+    const pageLabel = pageOptions.reply_markup.inline_keyboard[1]?.[0]?.text ?? "";
+    expect(pageLabel).toContain(`12. ${SESSION_BROWSER_STATUS_GLYPHS.idle} Session 12`);
+    expect(pageLabel).toContain(t("sessions.current_marker"));
+    expect(pageLabel.indexOf("Session 12")).toBeLessThan(
+      pageLabel.indexOf(t("sessions.current_marker")),
+    );
     expect(pageOptions.reply_markup.inline_keyboard[1]?.[0]?.callback_data).toMatch(
       /^session:search:result:[\da-f]{12}:11$/,
     );
@@ -797,7 +795,7 @@ describe("bot/commands/sessions", () => {
     const label = getKeyboardButtons(ctx)[1]?.[0]?.text;
     expect(label).toMatch(
       new RegExp(
-        `^1\\. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("pinned.default_session_title")} \\(`,
+        `^1\\. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("pinned.default_session_title")}`,
       ),
     );
   });
@@ -999,8 +997,7 @@ describe("bot/commands/sessions", () => {
       (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
     ) as [string, { reply_markup: { inline_keyboard: Array<Array<{ callback_data?: string }>> } }];
 
-    expect(text).toContain(t("sessions.select_page", { page: 2 }));
-    expect(text).toContain(formatSessionBrowserLegend());
+    expect(text).toBe(t("sessions.select_page", { page: 2 }));
     const inlineRows = options.reply_markup.inline_keyboard;
     expect(inlineRows[1]?.[0]?.callback_data).toBe("session:session-11");
     expect(inlineRows[2]?.[0]?.callback_data).toBe("session:session-12");
