@@ -5,6 +5,9 @@ import type { ModelInfo } from "../../../src/app/types/model.js";
 const mocked = vi.hoisted(() => ({
   setCurrentProjectMock: vi.fn(),
   clearSessionMock: vi.fn(),
+  getCurrentSessionMock: vi.fn(
+    () => null as { id: string; title: string; directory: string } | null,
+  ),
   summaryAggregatorClearMock: vi.fn(),
   clearAllInteractionStateMock: vi.fn(),
   pinnedRefreshMock: vi.fn().mockResolvedValue(undefined),
@@ -14,22 +17,22 @@ const mocked = vi.hoisted(() => ({
   keyboardUpdateAgentMock: vi.fn(),
   getStoredAgentMock: vi.fn(() => "code"),
   resolveProjectAgentMock: vi.fn(async (agent: string) => agent),
-  getStoredModelMock: vi.fn(
-    (): ModelInfo => ({
-      providerID: "anthropic",
-      modelID: "claude-4",
-      variant: "default",
-    }),
-  ),
+  getStoredModelMock: vi.fn((): ModelInfo => ({
+    providerID: "anthropic",
+    modelID: "claude-4",
+    variant: "default",
+  })),
   formatVariantMock: vi.fn(() => "Default"),
   createMainKeyboardMock: vi.fn(() => ({ keyboard: [[{ text: "mock" }]] })),
 }));
 
 vi.mock("../../../src/app/stores/settings-store.js", () => ({
   setCurrentProject: mocked.setCurrentProjectMock,
+  getCurrentSession: () => null,
 }));
 vi.mock("../../../src/app/services/session-service.js", () => ({
   clearSession: mocked.clearSessionMock,
+  getCurrentSession: mocked.getCurrentSessionMock,
 }));
 vi.mock("../../../src/app/services/agent-selection-service.js", () => ({
   getStoredAgent: mocked.getStoredAgentMock,

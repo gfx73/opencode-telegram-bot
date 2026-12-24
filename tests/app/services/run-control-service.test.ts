@@ -21,7 +21,15 @@ vi.mock("../../../src/utils/logger.js", () => ({
   },
 }));
 
-import { reconcileForegroundBusyState } from "../../../src/app/services/run-control-service.js";
+import {
+  isForegroundBusy,
+  isSessionBusy,
+  reconcileForegroundBusyState,
+} from "../../../src/app/services/run-control-service.js";
+import {
+  __resetSettingsForTests,
+  setCurrentSession,
+} from "../../../src/app/stores/settings-store.js";
 import { createTestAppContainer } from "../../helpers/app-container.js";
 import type { AppContainer } from "../../../src/app/bootstrap/app-container.js";
 
@@ -29,10 +37,13 @@ let deps: AppContainer;
 
 beforeEach(() => {
   deps = createTestAppContainer();
+  __resetSettingsForTests();
 });
 
 describe("app/services/run-control-service", () => {
   beforeEach(() => {
+    deps = createTestAppContainer();
+    __resetSettingsForTests();
     mocked.reconcileBusyStateNowMock.mockReset();
     mocked.reconcileBusyStateNowMock.mockResolvedValue(undefined);
     mocked.loggerWarnMock.mockReset();
@@ -61,5 +72,28 @@ describe("app/services/run-control-service", () => {
       "[BusyGuard] Failed to reconcile foreground busy state",
       error,
     );
+  });
+
+  it("keeps another busy session from marking the current idle session busy", () => {
+    setCurrentSession({ id: "session-current", title: "Current", directory: "D:/repo" });
+    deps.attachManager.attach("session-current", "D:/repo");
+    deps.foregroundSessionState.markBusy("session-other", "D:/other");
+
+    expect(isForegroundBusy(deps)).toBe(false);
+    expect(isSessionBusy(deps, "session-current")).toBe(false);
+    expect(isSessionBusy(deps, "session-other")).toBe(true);
+  });
+
+  it("reports the current session busy from foreground state or its attachment", () => {
+    setCurrentSession({ id: "session-current", title: "Current", directory: "D:/repo" });
+    deps.attachManager.attach("session-current", "D:/repo");
+    deps.foregroundSessionState.markBusy("session-current", "D:/repo");
+    expect(isForegroundBusy(deps)).toBe(true);
+    expect(isSessionBusy(deps, "session-current")).toBe(true);
+
+    deps.foregroundSessionState.markIdle("session-current");
+    deps.attachManager.markBusy("session-current");
+    expect(isForegroundBusy(deps)).toBe(true);
+    expect(isSessionBusy(deps, "session-current")).toBe(true);
   });
 });

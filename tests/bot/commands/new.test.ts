@@ -3,12 +3,17 @@ import type { Bot, Context } from "grammy";
 import { newCommand } from "../../../src/bot/commands/new-command.js";
 import { t } from "../../../src/i18n/index.js";
 import { config } from "../../../src/config.js";
+import {
+  clearSessionMetadataCache,
+  rememberSessionMetadataById,
+} from "../../../src/app/services/session-metadata-cache.js";
 import { createTestAppContainer } from "../../helpers/app-container.js";
 import type { AppContainer } from "../../../src/app/bootstrap/app-container.js";
 
 const mocked = vi.hoisted(() => ({
   sessionCreateMock: vi.fn(),
   getCurrentProjectMock: vi.fn(),
+  currentSession: null as { id: string; title: string; directory: string } | null,
   attachToSessionMock: vi.fn(),
   ensureEventSubscriptionMock: vi.fn(),
   getMissingFolderNoticeMock: vi.fn(),
@@ -32,6 +37,8 @@ vi.mock("../../../src/app/stores/settings-store.js", () => ({
 
 vi.mock("../../../src/app/services/session-service.js", () => ({
   setCurrentSession: vi.fn(),
+  getCurrentSession: vi.fn(() => mocked.currentSession),
+  clearSession: vi.fn(),
 }));
 
 vi.mock("../../../src/app/services/session-cache-service.js", () => ({
@@ -58,6 +65,7 @@ vi.mock("../../../src/bot/keyboards/main-reply-keyboard.js", () => ({
 
 vi.mock("../../../src/app/services/attach-service.js", () => ({
   attachToSession: mocked.attachToSessionMock,
+  detachAttachedSession: vi.fn(),
 }));
 
 function createContext(): Context {
@@ -91,8 +99,10 @@ beforeEach(() => {
 describe("bot/commands/new", () => {
   beforeEach(() => {
     config.projectFolders.exclude = [];
+    clearSessionMetadataCache();
     mocked.sessionCreateMock.mockReset();
     mocked.getCurrentProjectMock.mockReset();
+    mocked.currentSession = null;
     mocked.attachToSessionMock.mockReset();
     mocked.attachToSessionMock.mockResolvedValue({
       busy: false,
@@ -129,14 +139,50 @@ describe("bot/commands/new", () => {
     expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
   });
 
-  it("blocks new session creation while foreground session is busy", async () => {
-    container.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+  it("creates a fresh interactive session from a busy noninteractive task session", async () => {
+    const taskSession = { id: "task-1", title: "Task", directory: "/repo" };
+    mocked.currentSession = taskSession;
+    rememberSessionMetadataById(taskSession.id, { sessionUi: { interactive: false } });
+    container.attachManager.attach(taskSession.id, taskSession.directory);
+    container.attachManager.markBusy(taskSession.id);
+    container.foregroundSessionState.markBusy(taskSession.id, taskSession.directory);
+    mocked.sessionCreateMock.mockResolvedValueOnce({
+      data: { id: "session-new", title: "New Session" },
+      error: null,
+    });
 
     const ctx = createContext();
     await newCommand(ctx as never, createDeps());
 
-    expect(mocked.sessionCreateMock).not.toHaveBeenCalled();
-    expect(ctx.reply).toHaveBeenCalledWith(t("bot.session_busy"));
+    expect(mocked.sessionCreateMock).toHaveBeenCalledWith({ directory: "/repo" });
+    expect(mocked.attachToSessionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session: { id: "session-new", title: "New Session", directory: "/repo" },
+      }),
+    );
+    expect(container.foregroundSessionState.isBusy()).toBe(false);
+    expect(ctx.reply).toHaveBeenCalledWith(
+      t("new.created", { title: "New Session" }),
+      expect.anything(),
+    );
+  });
+
+  it("creates a new session while the foreground session is busy", async () => {
+    container.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+    mocked.sessionCreateMock.mockResolvedValueOnce({
+      data: { id: "session-2", title: "Session Two" },
+      error: null,
+    });
+
+    const ctx = createContext();
+    await newCommand(ctx as never, createDeps());
+
+    expect(mocked.sessionCreateMock).toHaveBeenCalledOnce();
+    expect(mocked.attachToSessionMock).toHaveBeenCalledOnce();
+    expect(ctx.reply).toHaveBeenCalledWith(
+      t("new.created", { title: "Session Two" }),
+      expect.anything(),
+    );
   });
 
   it("creates and immediately follows the new session", async () => {

@@ -1,27 +1,18 @@
 import type { CommandContext, Context } from "grammy";
 import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { loadSessionBrowserPage } from "../../app/services/session-browser-service.js";
-import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { config } from "../../config.js";
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import { buildSessionBrowserMenuView } from "../menus/session-browser-menu.js";
 import { bindSessionDirectories } from "../menus/session-selection-menu.js";
 import { replyWithInlineMenu } from "../menus/inline-menu.js";
-import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 
 export async function recentCommand(
   ctx: CommandContext<Context>,
-  deps: Pick<
-    AppContainer,
-    "interactionManager" | "attachManager" | "foregroundSessionState"
-  >,
+  deps: Pick<AppContainer, "interactionManager" | "attachManager" | "foregroundSessionState">,
 ): Promise<void> {
   try {
-    if (isForegroundBusy(deps)) {
-      await replyBusyBlocked(ctx);
-      return;
-    }
     const page = await loadSessionBrowserPage({
       scope: "all",
       page: 0,

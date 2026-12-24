@@ -84,7 +84,8 @@ describe("interaction guard", () => {
     });
 
     const decision = resolveInteractionGuardDecision(
-      createContext({ callbackData: "model:foo:bar" }), deps,
+      createContext({ callbackData: "model:foo:bar" }),
+      deps,
     );
 
     expect(decision.allow).toBe(true);
@@ -171,9 +172,13 @@ describe("interaction guard", () => {
       expectedInput: "mixed",
     });
 
-    const decisionText = resolveInteractionGuardDecision(createContext({ text: "custom answer" }), deps);
+    const decisionText = resolveInteractionGuardDecision(
+      createContext({ text: "custom answer" }),
+      deps,
+    );
     const decisionCallback = resolveInteractionGuardDecision(
-      createContext({ callbackData: "question:select:0:1" }), deps,
+      createContext({ callbackData: "question:select:0:1" }),
+      deps,
     );
 
     expect(decisionText.allow).toBe(true);
@@ -261,7 +266,8 @@ describe("interaction guard", () => {
     });
 
     const decision = resolveInteractionGuardDecision(
-      createContext({ callbackData: "rename:cancel" }), deps,
+      createContext({ callbackData: "rename:cancel" }),
+      deps,
     );
 
     expect(decision.allow).toBe(true);
@@ -276,7 +282,8 @@ describe("interaction guard", () => {
     });
 
     const decision = resolveInteractionGuardDecision(
-      createContext({ callbackData: "project:abc" }), deps,
+      createContext({ callbackData: "project:abc" }),
+      deps,
     );
 
     expect(decision.allow).toBe(false);
@@ -323,23 +330,43 @@ describe("interaction guard", () => {
   it("allows abort, detach, status, help, and opencode_stop while busy without interaction", () => {
     deps.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
 
-    expect(resolveInteractionGuardDecision(createContext({ text: "/abort" }), deps).allow).toBe(true);
-    expect(resolveInteractionGuardDecision(createContext({ text: "/detach" }), deps).allow).toBe(true);
-    expect(resolveInteractionGuardDecision(createContext({ text: "/status" }), deps).allow).toBe(true);
-    expect(resolveInteractionGuardDecision(createContext({ text: "/help" }), deps).allow).toBe(true);
-    expect(resolveInteractionGuardDecision(createContext({ text: "/opencode_stop" }), deps).allow).toBe(
+    expect(resolveInteractionGuardDecision(createContext({ text: "/abort" }), deps).allow).toBe(
       true,
     );
+    expect(resolveInteractionGuardDecision(createContext({ text: "/detach" }), deps).allow).toBe(
+      true,
+    );
+    expect(resolveInteractionGuardDecision(createContext({ text: "/status" }), deps).allow).toBe(
+      true,
+    );
+    expect(resolveInteractionGuardDecision(createContext({ text: "/help" }), deps).allow).toBe(
+      true,
+    );
+    expect(
+      resolveInteractionGuardDecision(createContext({ text: "/opencode_stop" }), deps).allow,
+    ).toBe(true);
 
-    const startDecision = resolveInteractionGuardDecision(createContext({ text: "/opencode_start" }), deps);
+    const startDecision = resolveInteractionGuardDecision(
+      createContext({ text: "/opencode_start" }),
+      deps,
+    );
     expect(startDecision.allow).toBe(false);
     expect(startDecision.reason).toBe("command_not_allowed");
     expect(startDecision.busy).toBe(true);
 
-    const blockedDecision = resolveInteractionGuardDecision(createContext({ text: "/new" }), deps);
+    const blockedDecision = resolveInteractionGuardDecision(
+      createContext({ text: "/start" }),
+      deps,
+    );
     expect(blockedDecision.allow).toBe(false);
     expect(blockedDecision.reason).toBe("command_not_allowed");
     expect(blockedDecision.busy).toBe(true);
+
+    for (const command of ["/sessions", "/recent", "/new", "/projects"]) {
+      expect(resolveInteractionGuardDecision(createContext({ text: command }), deps).allow).toBe(
+        true,
+      );
+    }
   });
 
   it("allows opencode_stop during an active interaction without busy", () => {
@@ -348,7 +375,10 @@ describe("interaction guard", () => {
       expectedInput: "callback",
     });
 
-    const decision = resolveInteractionGuardDecision(createContext({ text: "/opencode_stop" }), deps);
+    const decision = resolveInteractionGuardDecision(
+      createContext({ text: "/opencode_stop" }),
+      deps,
+    );
 
     expect(decision.allow).toBe(true);
     expect(decision.command).toBe("/opencode_stop");
@@ -376,10 +406,44 @@ describe("interaction guard", () => {
   it("allows queued prompt button presses while busy", () => {
     deps.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
 
-    const decision = resolveInteractionGuardDecision(createContext({ text: "❌ 2. fix the bug" }), deps);
+    const decision = resolveInteractionGuardDecision(
+      createContext({ text: "❌ 2. fix the bug" }),
+      deps,
+    );
 
     expect(decision.allow).toBe(true);
     expect(decision.busy).toBe(true);
+  });
+
+  it("allows session search input, inline navigation commands, and navigation callbacks while busy", () => {
+    deps.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+
+    startInteractionForTest(deps.interactionManager, {
+      kind: "custom",
+      expectedInput: "text",
+      metadata: { flow: "session-search", stage: "input" },
+    });
+    expect(resolveInteractionGuardDecision(createContext({ text: "my session" }), deps).allow).toBe(
+      true,
+    );
+    expect(
+      resolveInteractionGuardDecision(
+        createContext({ callbackData: "session:search:cancel" }),
+        deps,
+      ).allow,
+    ).toBe(true);
+
+    deps.interactionManager.clear("test_setup");
+    startInteractionForTest(deps.interactionManager, {
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "session", messageId: 1 },
+    });
+    expect(resolveInteractionGuardDecision(createContext({ text: "/new" }), deps).allow).toBe(true);
+    expect(
+      resolveInteractionGuardDecision(createContext({ callbackData: "session:session-2" }), deps)
+        .allow,
+    ).toBe(true);
   });
 
   it("allows valid question answers while busy", () => {
@@ -390,11 +454,21 @@ describe("interaction guard", () => {
     });
 
     const callbackDecision = resolveInteractionGuardDecision(
-      createContext({ callbackData: "question:select:0:1" }), deps,
+      createContext({ callbackData: "question:select:0:1" }),
+      deps,
     );
-    const textDecision = resolveInteractionGuardDecision(createContext({ text: "custom answer" }), deps);
-    const commandDecision = resolveInteractionGuardDecision(createContext({ text: "/status" }), deps);
-    const detachDecision = resolveInteractionGuardDecision(createContext({ text: "/detach" }), deps);
+    const textDecision = resolveInteractionGuardDecision(
+      createContext({ text: "custom answer" }),
+      deps,
+    );
+    const commandDecision = resolveInteractionGuardDecision(
+      createContext({ text: "/status" }),
+      deps,
+    );
+    const detachDecision = resolveInteractionGuardDecision(
+      createContext({ text: "/detach" }),
+      deps,
+    );
     const blockedCommand = resolveInteractionGuardDecision(createContext({ text: "/new" }), deps);
 
     expect(callbackDecision.allow).toBe(true);
@@ -415,7 +489,8 @@ describe("interaction guard", () => {
     });
 
     const callbackDecision = resolveInteractionGuardDecision(
-      createContext({ callbackData: "permission:allow:123" }), deps,
+      createContext({ callbackData: "permission:allow:123" }),
+      deps,
     );
     const textDecision = resolveInteractionGuardDecision(createContext({ text: "hello" }), deps);
 
@@ -434,7 +509,8 @@ describe("interaction guard", () => {
     });
 
     const decision = resolveInteractionGuardDecision(
-      createContext({ callbackData: "rename:cancel" }), deps,
+      createContext({ callbackData: "rename:cancel" }),
+      deps,
     );
 
     expect(decision.allow).toBe(false);

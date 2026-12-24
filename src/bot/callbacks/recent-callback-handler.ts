@@ -5,12 +5,10 @@ import { getCurrentProject } from "../../app/stores/settings-store.js";
 import { switchToProject } from "../../app/services/project-switch-service.js";
 import { isProjectFolderAllowed } from "../../app/services/project-folder-filter.js";
 import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
-import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import { ensureActiveInlineMenu } from "../menus/inline-menu.js";
 import { RECENT_CALLBACK_PREFIX } from "../menus/recent-selection-menu.js";
-import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { createProjectSwitchPresentation } from "../services/project-switch-presentation.js";
 import { selectSessionById, type SessionSelectDeps } from "./session-callback-handler.js";
 import { alert, failure } from "./feedback.js";
@@ -21,10 +19,6 @@ type RecentSelectDeps = SessionSelectDeps & Pick<AppContainer, "resetAggregator"
 export async function handleRecentSelect(ctx: Context, deps: RecentSelectDeps): Promise<boolean> {
   const data = ctx.callbackQuery?.data;
   if (!data?.startsWith(RECENT_CALLBACK_PREFIX)) return false;
-  if (isForegroundBusy(deps)) {
-    await replyBusyBlocked(ctx);
-    return true;
-  }
   if (!(await ensureActiveInlineMenu(ctx, "recent", deps))) return true;
 
   const indexText = data.slice(RECENT_CALLBACK_PREFIX.length);

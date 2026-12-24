@@ -1,15 +1,9 @@
 import { CommandContext, Context } from "grammy";
 import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { getCurrentProject } from "../../app/stores/settings-store.js";
-import {
-  clearSession,
-  fetchSessionTitle,
-  getCurrentSession,
-} from "../../app/services/session-service.js";
+import { fetchSessionTitle, getCurrentSession } from "../../app/services/session-service.js";
 import { formatSessionTitle } from "../../app/formatters/session-title-formatter.js";
-import { detachAttachedSession } from "../../app/services/attach-service.js";
-import { clearPromptResponseMode } from "../handlers/prompt.js";
-import { handOverPromptQueue } from "../handlers/prompt-handover.js";
+import { leaveSessionOnSwitch } from "../../app/services/session-leave-service.js";
 import { logger } from "../../utils/logger.js";
 import { t } from "../../i18n/index.js";
 
@@ -20,9 +14,10 @@ export type DetachCommandDeps = Pick<
   | "foregroundSessionState"
   | "goalManager"
   | "keyboardManager"
-  | "sessionMetricsManager"
+  | "manualCompaction"
   | "resetAggregator"
   | "resetInteractions"
+  | "sessionMetricsManager"
 >;
 
 export async function detachCommand(
@@ -46,13 +41,7 @@ export async function detachCommand(
 
     // What waits for the running turn stays with the session: clearing it below then
     // finds nothing to withdraw.
-    await handOverPromptQueue(currentSession);
-    detachAttachedSession("detach_command", deps);
-    clearPromptResponseMode(currentSession.id);
-    deps.foregroundSessionState.markIdle(currentSession.id);
-    deps.assistantRunState.clearRun(currentSession.id, "detach_command");
-    deps.resetInteractions("detach_command");
-    clearSession();
+    await leaveSessionOnSwitch(currentSession, deps, "detach_command");
 
     if (ctx.chat) {
       deps.keyboardManager.initialize(ctx.api, ctx.chat.id);

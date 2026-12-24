@@ -21,6 +21,8 @@ import { safeBackgroundTask } from "../../../src/utils/safe-background-task.js";
 import { startInteractionForTest } from "../../helpers/interaction.js";
 import { createTestAppContainer } from "../../helpers/app-container.js";
 import type { AppContainer } from "../../../src/app/bootstrap/app-container.js";
+import { promptQueue } from "../../../src/app/managers/prompt-queue-manager.js";
+import { promptHandover } from "../../../src/app/managers/prompt-handover-manager.js";
 
 const mocked = vi.hoisted(() => ({
   currentProject: {
@@ -57,6 +59,8 @@ const mocked = vi.hoisted(() => ({
   selectAgentMock: vi.fn(),
   selectModelMock: vi.fn(),
   attachToSessionMock: vi.fn(),
+  detachAttachedSessionMock: vi.fn(),
+  sessionAbortMock: vi.fn(),
   ensureEventSubscriptionMock: vi.fn(),
   switchToProjectMock: vi.fn(
     async (_ctx: unknown, project: { id: string; worktree: string; name?: string } | undefined) => {
@@ -80,6 +84,7 @@ vi.mock("../../../src/opencode/client.js", () => ({
       messages: mocked.sessionMessagesMock,
       status: mocked.sessionStatusMock,
       message: mocked.sessionMessageMock,
+      abort: mocked.sessionAbortMock,
     },
   },
 }));
@@ -92,6 +97,8 @@ vi.mock("../../../src/app/stores/settings-store.js", () => ({
 
 vi.mock("../../../src/app/services/session-service.js", () => ({
   setCurrentSession: mocked.setCurrentSessionMock,
+  clearSession: vi.fn(),
+  getCurrentSession: vi.fn(() => mocked.currentSession),
 }));
 
 vi.mock("../../../src/app/services/agent-selection-service.js", () => ({
@@ -111,6 +118,9 @@ vi.mock("../../../src/app/services/session-settings-service.js", () => ({
 
 vi.mock("../../../src/app/services/attach-service.js", () => ({
   attachToSession: mocked.attachToSessionMock,
+  detachAttachedSession: mocked.detachAttachedSessionMock,
+  markAttachedSessionBusy: vi.fn(),
+  markAttachedSessionIdle: vi.fn(),
 }));
 
 vi.mock("../../../src/app/services/project-switch-service.js", () => ({
@@ -118,9 +128,11 @@ vi.mock("../../../src/app/services/project-switch-service.js", () => ({
 }));
 
 vi.mock("../../../src/utils/safe-background-task.js", () => ({
-  safeBackgroundTask: vi.fn(({ taskName, task }: { taskName: string; task: () => Promise<unknown> }) => {
-    if (taskName.startsWith("search.page.")) void task();
-  }),
+  safeBackgroundTask: vi.fn(
+    ({ taskName, task }: { taskName: string; task: () => Promise<unknown> }) => {
+      if (taskName.startsWith("search.page.")) void task();
+    },
+  ),
 }));
 
 const safeBackgroundTaskMock = vi.mocked(safeBackgroundTask);
@@ -303,6 +315,10 @@ describe("bot/commands/sessions", () => {
     mocked.ensureEventSubscriptionMock.mockReset();
     mocked.keyboardSendKeyboardUpdateMock.mockResolvedValue(undefined);
     mocked.switchToProjectMock.mockClear();
+    mocked.detachAttachedSessionMock.mockReset();
+    mocked.sessionAbortMock.mockReset();
+    promptQueue.__resetForTests();
+    promptHandover.__resetForTests();
     safeBackgroundTaskMock.mockReset();
   });
 
@@ -363,10 +379,12 @@ describe("bot/commands/sessions", () => {
     expect(text.api.editMessageReplyMarkup).toHaveBeenCalledWith(111, 457);
     const page = createCallbackContext("session:search:page:1", 456);
     await handleSessionSearchCallback(page, createDeps());
-    await vi.waitFor(() => expect(page.editMessageText).toHaveBeenCalledWith(
-      `${t("sessions.search.results_page", { query: " SESSION ", page: 2 })}\n\n${formatSessionBrowserLegend()}`,
-      expect.anything(),
-    ));
+    await vi.waitFor(() =>
+      expect(page.editMessageText).toHaveBeenCalledWith(
+        `${t("sessions.search.results_page", { query: " SESSION ", page: 2 })}\n\n${formatSessionBrowserLegend()}`,
+        expect.anything(),
+      ),
+    );
     const again = createCallbackContext("session:search:again", 456);
     await handleSessionSearchCallback(again, createDeps());
     expect(again.reply).toHaveBeenCalledWith(...prompt);
@@ -381,9 +399,7 @@ describe("bot/commands/sessions", () => {
     await sessionsCommand(ctx as never, createDeps());
 
     const rows = getKeyboardButtons(ctx);
-    expect(rows[1]?.[0]?.text).toContain(
-      `1. ${SESSION_BROWSER_STATUS_GLYPHS.idle} Session 1 (`,
-    );
+    expect(rows[1]?.[0]?.text).toContain(`1. ${SESSION_BROWSER_STATUS_GLYPHS.idle} Session 1 (`);
     expect(
       rows[2]?.[0]?.text?.startsWith(
         `2. ${SESSION_BROWSER_STATUS_GLYPHS.idle} ${t("sessions.current_marker")} Session 2 (`,
@@ -551,44 +567,66 @@ describe("bot/commands/sessions", () => {
     expect(container.interactionManager.getSnapshot()).toBeNull();
   });
 
-  it.each([false, true])("opens a global root in its own directory (search: %s)", async (search) => {
-    mocked.currentProject = { id: "global", worktree: "/" };
-    config.projectFolders.include = ["/permitted"];
-    const session = { ...createSession(0), directory: "/permitted/sub", projectID: "global" };
-    mocked.listProjectRootsMock.mockResolvedValue({
-      data: { sessions: [
-        { ...createSession(1), projectID: "global" },
-        { ...createSession(2), directory: "/permitted", projectID: "git-project" },
-        session,
-      ] },
-    });
-    mocked.sessionGetMock.mockResolvedValue({ data: session });
-    const deps = createDeps();
-    const command = createCommandContext();
-    await sessionsCommand(command as never, deps);
-    expect(getKeyboardButtons(command).flat().map((button) => button.callback_data)).toEqual([
-      "session:search",
-      "session:session-1",
-      expect.stringMatching(/^sdel:pick:[0-9a-f]{12}$/),
-      "inline:cancel:session",
-    ]);
-    if (search) {
-      await handleSessionSearchCallback(createCallbackContext("session:search", 456), deps);
-      const text = { ...createCommandContext(), message: { text: "Session" } } as unknown as Context;
-      await handleSessionSearchTextInput(text, deps);
-      const rowRevision = defined(container.interactionManager.getSnapshot()?.metadata.rowRevision);
-      await handleSessionSearchCallback(createCallbackContext(`session:search:result:${String(rowRevision)}:0`, 456), deps);
-    } else {
-      await handleSessionSelect(createCallbackContext("session:session-1", 456), deps);
-    }
+  it.each([false, true])(
+    "opens a global root in its own directory (search: %s)",
+    async (search) => {
+      mocked.currentProject = { id: "global", worktree: "/" };
+      config.projectFolders.include = ["/permitted"];
+      const session = { ...createSession(0), directory: "/permitted/sub", projectID: "global" };
+      mocked.listProjectRootsMock.mockResolvedValue({
+        data: {
+          sessions: [
+            { ...createSession(1), projectID: "global" },
+            { ...createSession(2), directory: "/permitted", projectID: "git-project" },
+            session,
+          ],
+        },
+      });
+      mocked.sessionGetMock.mockResolvedValue({ data: session });
+      const deps = createDeps();
+      const command = createCommandContext();
+      await sessionsCommand(command as never, deps);
+      expect(
+        getKeyboardButtons(command)
+          .flat()
+          .map((button) => button.callback_data),
+      ).toEqual([
+        "session:search",
+        "session:session-1",
+        expect.stringMatching(/^sdel:pick:[0-9a-f]{12}$/),
+        "inline:cancel:session",
+      ]);
+      if (search) {
+        await handleSessionSearchCallback(createCallbackContext("session:search", 456), deps);
+        const text = {
+          ...createCommandContext(),
+          message: { text: "Session" },
+        } as unknown as Context;
+        await handleSessionSearchTextInput(text, deps);
+        const rowRevision = defined(
+          container.interactionManager.getSnapshot()?.metadata.rowRevision,
+        );
+        await handleSessionSearchCallback(
+          createCallbackContext(`session:search:result:${String(rowRevision)}:0`, 456),
+          deps,
+        );
+      } else {
+        await handleSessionSelect(createCallbackContext("session:session-1", 456), deps);
+      }
 
-    expect(mocked.sessionListMock).not.toHaveBeenCalled();
-    expect(mocked.sessionGetMock).toHaveBeenCalledExactlyOnceWith({ sessionID: session.id, directory: session.directory });
-    expect(mocked.currentProject?.worktree).toBe(session.directory);
-    expect(mocked.attachToSessionMock).toHaveBeenCalledWith(
-      expect.objectContaining({ session: expect.objectContaining({ directory: session.directory }) }),
-    );
-  });
+      expect(mocked.sessionListMock).not.toHaveBeenCalled();
+      expect(mocked.sessionGetMock).toHaveBeenCalledExactlyOnceWith({
+        sessionID: session.id,
+        directory: session.directory,
+      });
+      expect(mocked.currentProject?.worktree).toBe(session.directory);
+      expect(mocked.attachToSessionMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          session: expect.objectContaining({ directory: session.directory }),
+        }),
+      );
+    },
+  );
 
   it.each(["session:session-1", "background-session:a:session-1", "background-session:session-1"])(
     "refuses an older button for a newly filtered folder: %s",
@@ -792,14 +830,19 @@ describe("bot/commands/sessions", () => {
     );
   });
 
-  it("blocks sessions command while foreground session is busy", async () => {
+  it("loads the sessions menu while the foreground session is busy", async () => {
     container.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+    mocked.sessionListMock.mockResolvedValue({
+      data: [createSession(0)],
+      error: null,
+    });
 
     const ctx = createCommandContext();
     await sessionsCommand(ctx as never, createDeps());
 
-    expect(mocked.sessionListMock).not.toHaveBeenCalled();
-    expect(ctx.reply).toHaveBeenCalledWith(t("bot.session_busy"));
+    expect(mocked.sessionListMock).toHaveBeenCalledOnce();
+    expect(ctx.reply).not.toHaveBeenCalledWith(t("bot.session_busy"));
+    expect(getKeyboardButtons(ctx)[1]?.[0]?.callback_data).toBe("session:session-1");
   });
 
   it("renders a shared browser with task nesting, tags and statuses for /sessions", async () => {
@@ -1561,8 +1604,62 @@ describe("bot/commands/sessions", () => {
     expect(mocked.applySessionSettingsMock).toHaveBeenCalledWith(session, { readOnly: false });
   });
 
-  it("blocks session selection callback while foreground session is busy", async () => {
+  it("hands waiting inbox entries over and keeps a busy session running when switching away", async () => {
+    const previous = { id: "session-old", title: "Old", directory: "/repo" };
+    mocked.currentSession = previous;
+    container.attachManager.attach(previous.id, previous.directory);
+    container.attachManager.markBusy(previous.id);
+    container.foregroundSessionState.markBusy(previous.id, previous.directory);
+    container.assistantRunState.startRun(previous.id, { startedAt: Date.now() });
+    const reservation = promptQueue.reserve();
+    promptQueue.confirmReservation(reservation!, {
+      displayText: "waiting output",
+      inbox: { sessionId: previous.id, inboxId: "inbox-old", delivery: "steer" },
+    });
+    mocked.detachAttachedSessionMock.mockImplementationOnce(
+      (
+        reason: string,
+        deps: {
+          attachManager: { clear(reason: string): void };
+          resetAggregator: () => void;
+        },
+      ) => {
+        deps.attachManager.clear(reason);
+        deps.resetAggregator();
+      },
+    );
+    mocked.sessionGetMock.mockResolvedValue({ data: createSession(0), error: null });
+    startInteractionForTest(container.interactionManager, {
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "session", messageId: 456 },
+    });
+
+    const ctx = createCallbackContext("session:session-1", 456);
+    await handleSessionSelect(ctx, createDeps());
+
+    expect(mocked.detachAttachedSessionMock).toHaveBeenCalledWith(
+      "session_switched",
+      expect.anything(),
+    );
+    expect(mocked.sessionAbortMock).not.toHaveBeenCalled();
+    expect(promptQueue.size()).toBe(0);
+    expect(promptHandover.get(previous.id)?.inboxEntries).toEqual([
+      { sessionId: previous.id, inboxId: "inbox-old", delivery: "steer" },
+    ]);
+    expect(container.foregroundSessionState.isBusy()).toBe(false);
+    expect(container.assistantRunState.hasRun(previous.id)).toBe(false);
+    expect(container.attachManager.isAttached()).toBe(false);
+    expect(mocked.setCurrentSessionMock).toHaveBeenCalledWith({
+      id: "session-1",
+      title: "Session 1",
+      directory: "/repo",
+    });
+  });
+
+  it("selects a session while the foreground session is busy and leaves its run running", async () => {
     container.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+    mocked.sessionGetMock.mockResolvedValue({ data: createSession(0), error: null });
 
     startInteractionForTest(container.interactionManager, {
       kind: "inline",
@@ -1577,9 +1674,14 @@ describe("bot/commands/sessions", () => {
     const handled = await handleSessionSelect(ctx, createDeps());
 
     expect(handled).toBe(true);
-    expect(mocked.sessionGetMock).not.toHaveBeenCalled();
-    expect(mocked.setCurrentSessionMock).not.toHaveBeenCalled();
-    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+    expect(mocked.sessionGetMock).toHaveBeenCalledOnce();
+    expect(mocked.setCurrentSessionMock).toHaveBeenCalledWith({
+      id: "session-1",
+      title: "Session 1",
+      directory: "/repo",
+    });
+    expect(mocked.attachToSessionMock).toHaveBeenCalledOnce();
+    expect(ctx.answerCallbackQuery).not.toHaveBeenCalledWith({
       text: t("bot.session_busy"),
     });
   });
@@ -1906,34 +2008,48 @@ describe("bot/commands/sessions", () => {
     expect(ctx.editMessageReplyMarkup).toHaveBeenCalledOnce();
   });
 
-  it.each(["busy", "interaction"] as const)(
-    "keeps the current selection if a %s guard becomes active during the notice lookup",
-    async (guard) => {
-      const deps = createDeps();
-      mocked.sessionGetMock.mockImplementationOnce(async () => {
-        if (guard === "busy") {
-          deps.foregroundSessionState.markBusy("previous-session", "/repo");
-        } else {
-          startInteractionForTest(deps.interactionManager, {
-            kind: "rename",
-            expectedInput: "text",
-            metadata: {},
-          });
-        }
-        return { data: { ...createSession(0), directory: "/other", projectID: "project-b" } };
+  it("keeps the current selection if an interaction becomes active during the notice lookup", async () => {
+    const deps = createDeps();
+    mocked.sessionGetMock.mockImplementationOnce(async () => {
+      startInteractionForTest(deps.interactionManager, {
+        kind: "rename",
+        expectedInput: "text",
+        metadata: {},
       });
-      const ctx = createCallbackContext("background-session:q:session-1", 456);
+      return { data: { ...createSession(0), directory: "/other", projectID: "project-b" } };
+    });
+    const ctx = createCallbackContext("background-session:q:session-1", 456);
 
-      await handleBackgroundSessionOpen(ctx, deps);
+    await handleBackgroundSessionOpen(ctx, deps);
 
-      expect(mocked.switchToProjectMock).not.toHaveBeenCalled();
-      expect(mocked.setCurrentSessionMock).not.toHaveBeenCalled();
-      expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
-      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
-        text: t(guard === "busy" ? "bot.session_busy" : "interaction.blocked.finish_current"),
-      });
-    },
-  );
+    expect(mocked.switchToProjectMock).not.toHaveBeenCalled();
+    expect(mocked.setCurrentSessionMock).not.toHaveBeenCalled();
+    expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
+    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("interaction.blocked.finish_current"),
+    });
+  });
+
+  it("continues opening a background session when the previous session becomes busy during lookup", async () => {
+    const deps = createDeps();
+    mocked.sessionGetMock.mockImplementationOnce(async () => {
+      deps.foregroundSessionState.markBusy("previous-session", "/repo");
+      return { data: { ...createSession(0), directory: "/other", projectID: "project-b" } };
+    });
+    const ctx = createCallbackContext("background-session:q:session-1", 456);
+
+    await handleBackgroundSessionOpen(ctx, deps);
+
+    expect(mocked.switchToProjectMock).toHaveBeenCalledOnce();
+    expect(mocked.setCurrentSessionMock).toHaveBeenCalledWith({
+      id: "session-1",
+      title: "Session 1",
+      directory: "/other",
+    });
+    expect(ctx.answerCallbackQuery).not.toHaveBeenCalledWith({
+      text: t("bot.session_busy"),
+    });
+  });
 
   it("keeps successful background selection when removing the button fails", async () => {
     mocked.sessionGetMock.mockResolvedValue({
@@ -1958,17 +2074,22 @@ describe("bot/commands/sessions", () => {
     expect(ctx.answerCallbackQuery).toHaveBeenCalledWith();
   });
 
-  it("blocks background session open while foreground session is busy", async () => {
+  it("opens a background session while the foreground session is busy", async () => {
     container.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+    mocked.sessionGetMock.mockResolvedValue({ data: createSession(1), error: null });
 
     const ctx = createCallbackContext("background-session:session-2", 456);
     const handled = await handleBackgroundSessionOpen(ctx, createDeps());
 
     expect(handled).toBe(true);
-    expect(mocked.sessionGetMock).not.toHaveBeenCalled();
-    expect(mocked.setCurrentSessionMock).not.toHaveBeenCalled();
-    expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
-    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+    expect(mocked.sessionGetMock).toHaveBeenCalledOnce();
+    expect(mocked.setCurrentSessionMock).toHaveBeenCalledWith({
+      id: "session-2",
+      title: "Session 2",
+      directory: "/repo",
+    });
+    expect(ctx.editMessageReplyMarkup).toHaveBeenCalledOnce();
+    expect(ctx.answerCallbackQuery).not.toHaveBeenCalledWith({
       text: t("bot.session_busy"),
     });
   });

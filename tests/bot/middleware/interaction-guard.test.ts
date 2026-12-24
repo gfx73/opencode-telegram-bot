@@ -24,7 +24,8 @@ const mocked = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../src/app/services/run-control-service.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../src/app/services/run-control-service.js")>();
+  const actual =
+    await importOriginal<typeof import("../../../src/app/services/run-control-service.js")>();
   return {
     ...actual,
     reconcileForegroundBusyState: mocked.reconcileForegroundBusyStateMock,
@@ -226,19 +227,22 @@ describe("interactionGuardMiddleware", () => {
       expect(deps.interactionManager.getSnapshot()).toEqual(before);
     });
 
-    it.each(["input", "results"] as const)("passes only search Cancel during a run in %s", async (stage) => {
-      startSearch(stage);
-      deps.foregroundSessionState.markBusy("session-1", "repo");
-      const before = deps.interactionManager.getSnapshot();
-      const cancel = createCallbackContext(`${catalog}:search:cancel`);
-      const next = vi.fn();
+    it.each(["input", "results"] as const)(
+      "passes only search Cancel during a run in %s",
+      async (stage) => {
+        startSearch(stage);
+        deps.foregroundSessionState.markBusy("session-1", "repo");
+        const before = deps.interactionManager.getSnapshot();
+        const cancel = createCallbackContext(`${catalog}:search:cancel`);
+        const next = vi.fn();
 
-      await interactionGuardMiddleware(cancel, next, deps);
+        await interactionGuardMiddleware(cancel, next, deps);
 
-      expect(next).toHaveBeenCalledTimes(1);
-      expect(cancel.answerCallbackQuery).not.toHaveBeenCalled();
-      expect(deps.interactionManager.getSnapshot()).toEqual(before);
-    });
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(cancel.answerCallbackQuery).not.toHaveBeenCalled();
+        expect(deps.interactionManager.getSnapshot()).toEqual(before);
+      },
+    );
 
     it.each(["/help", "/status", "/abort", "/detach", "/opencode_stop"])(
       "retains availability of %s while a run starts during search",
@@ -470,16 +474,56 @@ describe("interactionGuardMiddleware", () => {
     expect(ctx.reply).toHaveBeenCalledWith(t("task.blocked.command_not_allowed"));
   });
 
-  it("blocks disallowed command while busy with generic blocked message", async () => {
+  it("allows session and project switching commands, and blocks other commands while busy", async () => {
     deps.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
 
-    const ctx = createTextContext("/new");
+    for (const command of ["/sessions", "/recent", "/new", "/projects"]) {
+      const ctx = createTextContext(command);
+      const next: NextFunction = vi.fn().mockResolvedValue(undefined);
+      await interactionGuardMiddleware(ctx, next, deps);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(ctx.reply).not.toHaveBeenCalled();
+    }
+
+    const blocked = createTextContext("/commands");
+    const next: NextFunction = vi.fn().mockResolvedValue(undefined);
+    await interactionGuardMiddleware(blocked, next, deps);
+    expect(next).not.toHaveBeenCalled();
+    expect(blocked.reply).toHaveBeenCalledWith(t("bot.session_busy"));
+  });
+
+  it("allows session and project navigation callbacks while busy", async () => {
+    deps.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+
+    for (const data of [
+      "session:session-2",
+      "session:page:1",
+      "session:search:result:0",
+      "recent:0",
+      "project:123",
+      "projects:search:page:1",
+      "background-session:a:session-2",
+    ]) {
+      const ctx = createCallbackContext(data);
+      const next: NextFunction = vi.fn().mockResolvedValue(undefined);
+      await interactionGuardMiddleware(ctx, next, deps);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
+    }
+  });
+
+  it("passes a prompt to the idle attached session while another session is busy", async () => {
+    const idleSession = { id: "session-idle", title: "Idle", directory: "D:\\Projects\\Repo" };
+    vi.spyOn(settingsStore, "getCurrentSession").mockReturnValue(idleSession);
+    deps.attachManager.attach(idleSession.id, idleSession.directory);
+    deps.foregroundSessionState.markBusy("session-other", "D:\\Projects\\Other");
+    const ctx = createTextContext("hello");
     const next: NextFunction = vi.fn().mockResolvedValue(undefined);
 
     await interactionGuardMiddleware(ctx, next, deps);
 
-    expect(next).not.toHaveBeenCalled();
-    expect(ctx.reply).toHaveBeenCalledWith(t("bot.session_busy"));
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(ctx.reply).not.toHaveBeenCalled();
   });
 
   it("blocks plain text while busy and suggests the queue when it is disabled", async () => {
@@ -491,9 +535,7 @@ describe("interactionGuardMiddleware", () => {
     await interactionGuardMiddleware(ctx, next, deps);
 
     expect(next).not.toHaveBeenCalled();
-    expect(ctx.reply).toHaveBeenCalledWith(
-      `${t("bot.session_busy")} ${t("queue.disabled_hint")}`,
-    );
+    expect(ctx.reply).toHaveBeenCalledWith(`${t("bot.session_busy")} ${t("queue.disabled_hint")}`);
   });
 
   it("passes queued media to its handler while busy", async () => {
@@ -515,7 +557,10 @@ describe("interactionGuardMiddleware", () => {
   it("does not pass media through a blocking interaction to the queue", async () => {
     vi.spyOn(settingsStore, "getPromptQueueMode").mockReturnValue("queue");
     deps.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
-    startInteractionForTest(deps.interactionManager, { kind: "permission", expectedInput: "callback" });
+    startInteractionForTest(deps.interactionManager, {
+      kind: "permission",
+      expectedInput: "callback",
+    });
     const ctx = createVoiceContext();
     const next: NextFunction = vi.fn().mockResolvedValue(undefined);
 
@@ -567,10 +612,10 @@ describe("interactionGuardMiddleware", () => {
     expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining(t("bot.session_busy")));
   });
 
-  it("blocks callback while busy without active question or permission", async () => {
+  it("blocks unrelated callbacks while busy without active question or permission", async () => {
     deps.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
 
-    const ctx = createCallbackContext("project:123");
+    const ctx = createCallbackContext("model:openai/gpt");
     const next: NextFunction = vi.fn().mockResolvedValue(undefined);
 
     await interactionGuardMiddleware(ctx, next, deps);

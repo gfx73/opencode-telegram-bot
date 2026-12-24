@@ -87,16 +87,20 @@ describe("bot/commands/projects command", () => {
     mocked.replyWithInlineMenuMock.mockReset();
   });
 
-  it("blocks projects command while foreground session is busy", async () => {
+  it("opens the projects menu while the foreground session is busy", async () => {
     container.foregroundSessionState.markBusy("session-1", "D:\\Projects\\Repo");
+    mocked.currentProject = { id: "project-1", worktree: "/repo" };
+    mocked.getProjectsMock.mockResolvedValue([
+      { id: "project-1", worktree: "/repo", name: "Repo" },
+    ]);
 
     const ctx = createContext();
     await projectsCommand(ctx as never, container);
 
-    expect(mocked.syncSessionDirectoryCacheMock).not.toHaveBeenCalled();
-    expect(mocked.getProjectsMock).not.toHaveBeenCalled();
-    expect(mocked.replyWithInlineMenuMock).not.toHaveBeenCalled();
-    expect(ctx.reply).toHaveBeenCalledWith(t("bot.session_busy"));
+    expect(mocked.syncSessionDirectoryCacheMock).toHaveBeenCalledOnce();
+    expect(mocked.getProjectsMock).toHaveBeenCalledOnce();
+    expect(mocked.replyWithInlineMenuMock).toHaveBeenCalledOnce();
+    expect(ctx.reply).not.toHaveBeenCalledWith(t("bot.session_busy"));
   });
 
   it("marks the main project as active when the current selection is a linked worktree", async () => {
@@ -160,20 +164,27 @@ describe("bot/commands/projects command", () => {
     ]);
   });
 
-  it.each([true, false])("marks only the selected global group or concrete folder (group: %s)", async (group) => {
-    config.projectFolders.include = ["/open"];
-    const global = { id: "global", worktree: "/", name: "/" };
-    const folder = { id: "dir_allowed", worktree: "/open/allowed", name: "/open/allowed" };
-    mocked.currentProject = group ? global : { ...folder, id: "global", name: "My notes" };
-    const projects = [global, folder];
+  it.each([true, false])(
+    "marks only the selected global group or concrete folder (group: %s)",
+    async (group) => {
+      config.projectFolders.include = ["/open"];
+      const global = { id: "global", worktree: "/", name: "/" };
+      const folder = { id: "dir_allowed", worktree: "/open/allowed", name: "/open/allowed" };
+      mocked.currentProject = group ? global : { ...folder, id: "global", name: "My notes" };
+      const projects = [global, folder];
 
-    for (const { keyboard } of [
-      await buildProjectsMenuView(projects, 0),
-      await buildProjectSearchView(projects, "open", 0),
-    ]) {
-      expect(keyboard.inline_keyboard.flat().filter(({ text }) => text.startsWith("✅")).map(({ text }) => text))
-        .toEqual([expect.stringContaining(group ? "/ [/]" : "allowed [/open/allowed]")]);
-    }
-    if (!group) expect(await filterProjectsForSearch(projects, "my notes")).toEqual([folder]);
-  });
+      for (const { keyboard } of [
+        await buildProjectsMenuView(projects, 0),
+        await buildProjectSearchView(projects, "open", 0),
+      ]) {
+        expect(
+          keyboard.inline_keyboard
+            .flat()
+            .filter(({ text }) => text.startsWith("✅"))
+            .map(({ text }) => text),
+        ).toEqual([expect.stringContaining(group ? "/ [/]" : "allowed [/open/allowed]")]);
+      }
+      if (!group) expect(await filterProjectsForSearch(projects, "my notes")).toEqual([folder]);
+    },
+  );
 });

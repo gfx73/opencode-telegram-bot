@@ -73,6 +73,7 @@ export type DetachSessionDeps = Pick<
 type AttachRestoreDeps = Pick<
   AppContainer,
   | "attachManager"
+  | "foregroundSessionState"
   | "permissionManager"
   | "questionManager"
   | "summaryAggregator"
@@ -364,6 +365,7 @@ export async function attachToSession(deps: AttachSessionDeps): Promise<AttachSe
 
   if (readOnly) {
     attachManager.markIdle(session.id);
+    deps.foregroundSessionState.markIdle(session.id);
     logger.info(
       `[Attach] Following read-only session without directory-scoped loads: session=${session.id}, directory=${session.directory}`,
     );
@@ -390,8 +392,10 @@ export async function attachToSession(deps: AttachSessionDeps): Promise<AttachSe
   const busy = getAttachBusyStatus(session.id, statuses);
   if (busy) {
     attachManager.markBusy(session.id);
+    deps.foregroundSessionState.markBusy(session.id, session.directory);
   } else {
     attachManager.markIdle(session.id);
+    deps.foregroundSessionState.markIdle(session.id);
   }
 
   let restoredQuestion = false;

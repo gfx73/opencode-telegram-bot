@@ -2,8 +2,6 @@ import { CommandContext, Context } from "grammy";
 import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { getCurrentProject } from "../../app/stores/settings-store.js";
 import { replyWithInlineMenu } from "../menus/inline-menu.js";
-import { isForegroundBusy } from "../../app/services/run-control-service.js";
-import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { logger } from "../../utils/logger.js";
 import { config } from "../../config.js";
 import { t } from "../../i18n/index.js";
@@ -17,16 +15,8 @@ export type SessionsCommandDeps = Pick<
   "attachManager" | "foregroundSessionState" | "interactionManager"
 >;
 
-export async function sessionsCommand(
-  ctx: CommandContext<Context>,
-  deps: SessionsCommandDeps,
-) {
+export async function sessionsCommand(ctx: CommandContext<Context>, deps: SessionsCommandDeps) {
   try {
-    if (isForegroundBusy(deps)) {
-      await replyBusyBlocked(ctx);
-      return;
-    }
-
     const pageSize = config.bot.sessionsListLimit;
     const currentProject = getCurrentProject();
 
@@ -52,25 +42,33 @@ export async function sessionsCommand(
 
     if (rows.length === 0) {
       await ctx.reply(
-        t(isProjectFolderAllowed(currentProject.worktree) ? "sessions.empty" : "sessions.empty_filtered"),
+        t(
+          isProjectFolderAllowed(currentProject.worktree)
+            ? "sessions.empty"
+            : "sessions.empty_filtered",
+        ),
       );
       return;
     }
 
     const { text, keyboard, deleteRevision } = buildSessionBrowserMenuView(firstPage);
 
-    await replyWithInlineMenu(ctx, {
-      menuKind: "session",
-      text,
-      keyboard,
-      metadata: {
-        scope: "project",
-        sessionIds: rows.map(({ session }) => session.id),
-        directories: rows.map(({ session }) => session.directory),
-        sessionDirectories: bindSessionDirectories(rows.map(({ session }) => session)),
-        sessionDeleteRevision: deleteRevision,
+    await replyWithInlineMenu(
+      ctx,
+      {
+        menuKind: "session",
+        text,
+        keyboard,
+        metadata: {
+          scope: "project",
+          sessionIds: rows.map(({ session }) => session.id),
+          directories: rows.map(({ session }) => session.directory),
+          sessionDirectories: bindSessionDirectories(rows.map(({ session }) => session)),
+          sessionDeleteRevision: deleteRevision,
+        },
       },
-    }, deps);
+      deps,
+    );
   } catch (error) {
     logger.error("[Sessions] Error fetching sessions:", error);
     await ctx.reply(t("sessions.fetch_error"));

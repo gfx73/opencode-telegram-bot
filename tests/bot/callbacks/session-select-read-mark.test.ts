@@ -94,6 +94,7 @@ function context() {
 
 function deps(): BackgroundSessionOpenDeps {
   return {
+    assistantRunState: {} as SessionSelectDeps["assistantRunState"],
     bot: {} as SessionSelectDeps["bot"],
     attachManager: {} as SessionSelectDeps["attachManager"],
     ensureEventSubscription: vi.fn(),
@@ -201,12 +202,14 @@ describe("clearing the unread reply mark on session selection", () => {
   it("leaves the mark when the reply never reaches the chat", async () => {
     mocked.sendRenderedBotPart.mockRejectedValue(new Error("Bad Request: message is too long"));
 
-    await expect(selectSessionById(context() as never, deps(), "s1", {
-      source: "menu",
-      deleteCallbackMessage: true,
-      removeCallbackReplyMarkup: false,
-      postSelectAction: "preview",
-    })).rejects.toThrow("message is too long");
+    await expect(
+      selectSessionById(context() as never, deps(), "s1", {
+        source: "menu",
+        deleteCallbackMessage: true,
+        removeCallbackReplyMarkup: false,
+        postSelectAction: "preview",
+      }),
+    ).rejects.toThrow("message is too long");
 
     expect(mocked.markRead).not.toHaveBeenCalled();
   });

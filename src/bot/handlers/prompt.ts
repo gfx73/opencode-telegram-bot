@@ -43,6 +43,7 @@ import {
 } from "../../app/services/model-capabilities-service.js";
 import type { IncomingPrompt } from "../../app/types/prompt.js";
 import type { HandoverSelection } from "../../app/managers/prompt-handover-manager.js";
+import { tryEnqueuePromptForDeps } from "./prompt-queue-dispatch.js";
 
 /** Module-level references for async callbacks that don't have ctx. */
 let botInstance: Bot<Context> | null = null;
@@ -108,25 +109,23 @@ function resetMismatchedSessionContext(deps: ProcessPromptDeps): void {
   deps.resetInteractions("session_mismatch_reset");
   clearSession();
   deps.keyboardManager.clearContext();
-
 }
 
-export interface ProcessPromptDeps
-  extends Pick<
-    AppContainer,
-    | "assistantRunState"
-    | "attachManager"
-    | "externalUserInputSuppressionManager"
-    | "foregroundSessionState"
-    | "goalManager"
-    | "interactionManager"
-    | "keyboardManager"
-    | "permissionManager"
-    | "questionManager"
-    | "resetAggregator"
-    | "resetInteractions"
-    | "summaryAggregator"
-  > {
+export interface ProcessPromptDeps extends Pick<
+  AppContainer,
+  | "assistantRunState"
+  | "attachManager"
+  | "externalUserInputSuppressionManager"
+  | "foregroundSessionState"
+  | "goalManager"
+  | "interactionManager"
+  | "keyboardManager"
+  | "permissionManager"
+  | "questionManager"
+  | "resetAggregator"
+  | "resetInteractions"
+  | "summaryAggregator"
+> {
   bot: Bot<Context>;
   ensureEventSubscription: (directory: string) => Promise<void>;
   downloadFile?: (
@@ -308,6 +307,9 @@ export async function processUserPrompt(
 
   const sessionIsBusy = await isSessionBusy(currentSession.id, currentSession.directory);
   if (sessionIsBusy) {
+    if (await tryEnqueuePromptForDeps(ctx, input, deps)) {
+      return true;
+    }
     logger.info(`[Bot] Ignoring new prompt: session ${currentSession.id} is busy`);
     await ctx.reply(t("bot.session_busy"));
     return false;
