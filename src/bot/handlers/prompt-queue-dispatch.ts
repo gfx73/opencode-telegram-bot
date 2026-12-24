@@ -15,6 +15,7 @@ import {
 import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { getCurrentSession } from "../../app/services/session-service.js";
 import { getPromptQueueMode } from "../../app/stores/settings-store.js";
+import { isCurrentSessionReadOnly, replyReadOnlyBlocked } from "../services/read-only-guard.js";
 import { t } from "../../i18n/index.js";
 import { opencodeServerVersion } from "../../opencode/client.js";
 import { logger } from "../../utils/logger.js";
@@ -104,6 +105,11 @@ export function canQueueMediaPrompt(ctx: Context): boolean {
 export async function tryEnqueuePrompt(ctx: Context, input: QueuedPromptInput): Promise<boolean> {
   if (!promptDeps || !isPromptQueueEnabled() || !ctx.chat || !isQueueablePrompt(input)) {
     return false;
+  }
+
+  if (await isCurrentSessionReadOnly()) {
+    await replyReadOnlyBlocked(ctx);
+    return true;
   }
 
   if (usesOpencodeInbox()) {
@@ -280,6 +286,10 @@ function formatQueuedMediaLimit(): string {
  * same "external user input" format used for prompts sent from another device.
  */
 export async function dispatchNextQueuedPrompt(): Promise<void> {
+  if (await isCurrentSessionReadOnly()) {
+    return;
+  }
+
   // On V2 OpenCode delivers waiting prompts itself; the idle point only drops mirror
   // items whose pickup or cancel the bot missed.
   if (usesOpencodeInbox()) {

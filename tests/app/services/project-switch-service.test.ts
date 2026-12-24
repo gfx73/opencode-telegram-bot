@@ -140,6 +140,20 @@ describe("app/services/project-switch-service", () => {
     expect(result).toEqual({ keyboard: [[{ text: "mock" }]] });
   });
 
+  it("does not subscribe to events when switching to a read-only session folder", async () => {
+    const ensureEventSubscription = vi.fn().mockResolvedValue(undefined);
+    const ctx = createCtx();
+    await switchToProject(ctx, testProject, "recent_project_switched", {
+      ...deps,
+      ensureEventSubscription,
+      presentation: createProjectSwitchPresentation(deps),
+      readOnly: true,
+    });
+
+    expect(ensureEventSubscription).not.toHaveBeenCalled();
+    expect(mocked.setCurrentProjectMock).toHaveBeenCalledWith(testProject);
+  });
+
   it("should pass model variant to formatVariantForButton", async () => {
     const ctx = createCtx();
     await switchTestProject(ctx);
@@ -158,5 +172,4 @@ describe("app/services/project-switch-service", () => {
 
     expect(mocked.formatVariantMock).toHaveBeenCalledWith("default");
   });
-
 });

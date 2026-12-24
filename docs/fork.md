@@ -256,24 +256,59 @@ now share one browser service and renderer:
 
 - `src/app/services/session-browser-service.ts` loads root sessions
   (`parentID == null`) for the selected scope, preserves the project filter /
-  virtual-directory fallback and present-folder behavior, and builds rows with
-  `session`, `kind` (`chat` / `task` / `root_task`), `depth`, `status`
+  virtual-directory fallback, and builds rows with `session`, `kind` (`chat` /
+  `task` / `root_task`), `depth`, `status`
   (running/question/permission/unread/idle), `tags` (from `sessionUi.tags`,
   plus `orphan` when a task's origin cannot be resolved to an allowed root
-  chat) and `readOnly: false`.
+  chat) and `readOnly` (true when the session folder is confirmed missing).
 - Origin tasks render as flat, indented rows directly under their chat, newest
   first; tasks whose origin is not among loaded chats are looked up once with
   `session.get` and either included as a chat group or shown as orphan root
-  rows. Manual root tasks stay root rows and subagents are never rows.
+  rows, including origin chats in missing folders. Manual root tasks stay root
+  rows and subagents are never rows.
 - `src/bot/menus/session-browser-menu.ts` renders the same inline keyboard for
-  both scopes (status glyphs, tags/chips, indentation, delete buttons, paging
-  via `session:page:<n>`). `/sessions` keeps search and `session:<id>`
-  callbacks; `/recent` keeps `recent:<index>` callbacks and switches to the
-  session's project before previewing/selecting. `/recent` pagination also
-  uses `session:page:<n>` while the active menu is `recent`.
+  both scopes (status glyphs, tags/chips, a localized `read-only` badge on
+  read-only rows, indentation, delete buttons, paging via `session:page:<n>`).
+  `/sessions` keeps search and `session:<id>` callbacks; `/recent` keeps
+  `recent:<index>` callbacks and switches to the session's project before
+  previewing/selecting. `/recent` pagination also uses `session:page:<n>`
+  while the active menu is `recent`.
 - `src/app/services/session-status-service.ts` holds the shared status
   computation so both scopes show the same running/question/permission/unread
   indicators with per-folder failure fallback.
+
+## Read-only sessions (missing folders)
+
+Sessions whose folder the OpenCode server confirms is gone stay visible in
+`/sessions` (list and search), `/recent`, and origin-chat grouping instead of
+being filtered out. Read-only is determined only by
+`checkFolderPresence(session.directory) === "missing"` (metadata never takes
+part) and is cached by directory within a listing or selection; the reusable
+helpers are `isReadOnlyDirectory` / `isSessionReadOnly` in
+`src/app/services/folder-presence-service.ts`. `SessionListItem`,
+`RecentSessionInfo`, and `SessionBrowserRow` carry `readOnly: boolean`.
+
+- Selecting or previewing a read-only session works from `/sessions`, `/recent`,
+  search, and background/delete flows. Its history and latest assistant preview
+  remain readable; attach skips directory-scoped loads (`session.status`,
+  `question.list`, `permission.list`, goal refresh, typing/context metrics),
+  event subscription, and context refresh, and treats the session as idle.
+- Continuation is blocked with a localized message
+  (`readonly.session_blocked`): text and queued prompts, inbox prompts,
+  `/commands` and `/skills` execution, `/ship`, goal actions, manual compaction
+  details/confirm, messages revert/fork, permission and question answers, and
+  attachment confirmations. Permission/question callbacks inform the user and
+  do not call OpenCode; events for a read-only attached session are ignored.
+  `/abort` in a read-only session ends as no active run without server calls.
+- `/messages` works for read-only sessions and for sessions whose directory
+  differs from the current project worktree: it loads history from the session
+  directory and keeps the message-history interaction keyed to that directory;
+  with no selected project it still works when the current session is
+  read-only. `/new` keeps refusing a missing project folder with the localized
+  missing-folder notice.
+- Global and recent collectors respect limits and explicit folder
+  include/exclude filters without hiding missing-folder sessions;
+  worktree/project listing may still hide missing project folders.
 
 ## M1 hook points
 

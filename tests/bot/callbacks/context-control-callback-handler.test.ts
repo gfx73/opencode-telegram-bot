@@ -4,18 +4,42 @@ import { createTestAppContainer } from "../../helpers/app-container.js";
 import { t } from "../../../src/i18n/index.js";
 
 const mocked = vi.hoisted(() => ({
-  session: vi.fn(), title: vi.fn(), summarize: vi.fn(), model: vi.fn(), messages: vi.fn(),
+  session: vi.fn(),
+  title: vi.fn(),
+  summarize: vi.fn(),
+  model: vi.fn(),
+  messages: vi.fn(),
+  isSessionReadOnly: vi.fn(),
 }));
-vi.mock("../../../src/app/services/session-service.js", () => ({ getCurrentSession: mocked.session, fetchSessionTitle: mocked.title }));
-vi.mock("../../../src/app/services/model-selection-service.js", () => ({ getStoredModel: mocked.model }));
+vi.mock("../../../src/app/services/session-service.js", () => ({
+  getCurrentSession: mocked.session,
+  fetchSessionTitle: mocked.title,
+}));
+vi.mock("../../../src/app/services/model-selection-service.js", () => ({
+  getStoredModel: mocked.model,
+}));
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: mocked.isSessionReadOnly,
+  isReadOnlyDirectory: mocked.isSessionReadOnly,
+}));
 vi.mock("../../../src/opencode/client.js", () => ({
   opencodeServerVersion: "v1",
   opencodeClient: {
-    session: { summarize: mocked.summarize, messages: mocked.messages, status: vi.fn().mockResolvedValue({ data: {} }) },
+    session: {
+      summarize: mocked.summarize,
+      messages: mocked.messages,
+      status: vi.fn().mockResolvedValue({ data: {} }),
+    },
   },
 }));
 
-import { handleCompactConfirm, handleCompactDetails } from "../../../src/bot/callbacks/context-control-callback-handler.js";
+import {
+  handleCompactConfirm,
+  handleCompactDetails,
+} from "../../../src/bot/callbacks/context-control-callback-handler.js";
 import { handleInlineMenuCancel } from "../../../src/bot/callbacks/inline-menu-cancel-callback-handler.js";
 import { registerManualCompactionPresentation } from "../../../src/bot/events/handlers/manual-compaction-handler.js";
 import {
@@ -39,7 +63,10 @@ function callback(data: string, messageId = 7): Context {
     editMessageText: vi.fn().mockResolvedValue(undefined),
     deleteMessage: vi.fn().mockResolvedValue(undefined),
     reply: vi.fn().mockResolvedValue({ message_id: 8 }),
-    api: { sendChatAction: vi.fn().mockResolvedValue(undefined), editMessageText: vi.fn().mockResolvedValue(undefined) },
+    api: {
+      sendChatAction: vi.fn().mockResolvedValue(undefined),
+      editMessageText: vi.fn().mockResolvedValue(undefined),
+    },
   } as unknown as Context;
 }
 
@@ -50,6 +77,7 @@ describe("context compaction flow", () => {
     mocked.title.mockResolvedValue("Task");
     mocked.model.mockReturnValue({ providerID: "provider", modelID: "model" });
     mocked.messages.mockResolvedValue({ data: [] });
+    mocked.isSessionReadOnly.mockReset().mockResolvedValue(false);
     mocked.summarize.mockImplementation(async () => {
       publishCompaction();
       return { data: true };
@@ -58,7 +86,11 @@ describe("context compaction flow", () => {
 
   it("edits details into confirmation and compacts only after confirming", async () => {
     const deps = createTestAppContainer();
-    deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "details" } });
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "details" },
+    });
     const early = callback("compact:confirm");
     await handleCompactConfirm(early, deps);
     expect(mocked.summarize).not.toHaveBeenCalled();
@@ -69,7 +101,8 @@ describe("context compaction flow", () => {
     const [text, options] = vi.mocked(details.editMessageText).mock.calls[0]!;
     expect(text).toBe(t("context.confirm_text", { title: "Task" }));
     expect(options?.reply_markup?.inline_keyboard.flat().map((button) => button.text)).toEqual([
-      t("context.button.confirm"), t("inline.button.cancel"),
+      t("context.button.confirm"),
+      t("inline.button.cancel"),
     ]);
     expect(deps.interactionManager.getSnapshot()?.metadata.stage).toBe("confirm");
     expect(mocked.summarize).not.toHaveBeenCalled();
@@ -85,6 +118,43 @@ describe("context compaction flow", () => {
     await vi.waitFor(() =>
       expect(confirm.api.editMessageText).toHaveBeenCalledWith(100, 8, t("context.success")),
     );
+  });
+
+  it("blocks manual compaction details and confirmation in a read-only session", async () => {
+    mocked.isSessionReadOnly.mockResolvedValue(true);
+    const deps = createTestAppContainer();
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "details" },
+    });
+
+    const details = callback("compact:details");
+    await handleCompactDetails(details, deps);
+
+    expect(details.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("readonly.session_blocked"),
+      show_alert: true,
+    });
+    expect(mocked.title).not.toHaveBeenCalled();
+    expect(details.editMessageText).not.toHaveBeenCalled();
+    expect(deps.interactionManager.getSnapshot()).toBeNull();
+
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "confirm" },
+    });
+    const confirm = callback("compact:confirm");
+    await handleCompactConfirm(confirm, deps);
+
+    expect(confirm.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("readonly.session_blocked"),
+      show_alert: true,
+    });
+    expect(mocked.summarize).not.toHaveBeenCalled();
+    expect(confirm.deleteMessage).toHaveBeenCalledOnce();
+    expect(deps.interactionManager.getSnapshot()).toBeNull();
   });
 
   it("silently sends fresh progress on reattachment and edits only that message", async () => {
@@ -131,9 +201,17 @@ describe("context compaction flow", () => {
 
   it("does not wait for the compaction to finish", async () => {
     const deps = createTestAppContainer();
-    deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "confirm" } });
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "confirm" },
+    });
     let finish!: (value: unknown) => void;
-    mocked.summarize.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    mocked.summarize.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
     const ctx = callback("compact:confirm");
 
     await handleCompactConfirm(ctx, deps);
@@ -150,18 +228,32 @@ describe("context compaction flow", () => {
 
   it("rejects a second confirmation while a compaction is still running", async () => {
     const deps = createTestAppContainer();
-    deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "confirm" } });
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "confirm" },
+    });
     let finish!: (value: unknown) => void;
-    mocked.summarize.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    mocked.summarize.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
     const first = callback("compact:confirm");
     await handleCompactConfirm(first, deps);
 
-    deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 9, stage: "confirm" } });
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 9, stage: "confirm" },
+    });
     const second = callback("compact:confirm", 9);
     await handleCompactConfirm(second, deps);
 
     expect(mocked.summarize).toHaveBeenCalledOnce();
-    expect(second.answerCallbackQuery).toHaveBeenCalledWith({ text: t("context.callback_compacting") });
+    expect(second.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("context.callback_compacting"),
+    });
     expect(second.reply).not.toHaveBeenCalled();
     expect(second.deleteMessage).toHaveBeenCalledOnce();
     expect(deps.interactionManager.getSnapshot()).toBeNull();
@@ -179,7 +271,11 @@ describe("context compaction flow", () => {
       () => Promise.reject(new Error("drop")),
     ]) {
       const deps = createTestAppContainer();
-      deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "confirm" } });
+      deps.interactionManager.start({
+        kind: "inline",
+        expectedInput: "callback",
+        metadata: { menuKind: "context", messageId: 7, stage: "confirm" },
+      });
       mocked.summarize.mockImplementationOnce(result);
       const ctx = callback("compact:confirm");
 
@@ -193,7 +289,11 @@ describe("context compaction flow", () => {
     // The guard is released after a failed compaction, so a later confirm compacts again.
     const callsBefore = mocked.summarize.mock.calls.length;
     const deps = createTestAppContainer();
-    deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "confirm" } });
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "confirm" },
+    });
     const retry = callback("compact:confirm");
     await handleCompactConfirm(retry, deps);
     await vi.waitFor(() => expect(mocked.summarize).toHaveBeenCalledTimes(callsBefore + 1));
@@ -202,7 +302,11 @@ describe("context compaction flow", () => {
   it("closes details or cancels confirmation without compacting", async () => {
     for (const stage of ["details", "confirm"]) {
       const deps = createTestAppContainer();
-      deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage } });
+      deps.interactionManager.start({
+        kind: "inline",
+        expectedInput: "callback",
+        metadata: { menuKind: "context", messageId: 7, stage },
+      });
       const ctx = callback("inline:cancel:context");
       expect(await handleInlineMenuCancel(ctx, deps)).toBe(true);
       expect(ctx.deleteMessage).toHaveBeenCalledOnce();
@@ -213,7 +317,11 @@ describe("context compaction flow", () => {
 
   it("rejects callbacks from a different message and repeated details action", async () => {
     const deps = createTestAppContainer();
-    deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "details" } });
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "details" },
+    });
     const stale = callback("compact:details", 8);
     await handleCompactDetails(stale, deps);
     expect(stale.editMessageText).not.toHaveBeenCalled();
@@ -226,23 +334,45 @@ describe("context compaction flow", () => {
   });
 
   it("names the session with the title OpenCode has for it, or as a new session while untitled", async () => {
-    for (const [fetched, shown] of [["Generated title", "Generated title"], ["", t("pinned.default_session_title")]]) {
+    for (const [fetched, shown] of [
+      ["Generated title", "Generated title"],
+      ["", t("pinned.default_session_title")],
+    ]) {
       mocked.title.mockResolvedValue(fetched);
       const deps = createTestAppContainer();
-      deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "details" } });
+      deps.interactionManager.start({
+        kind: "inline",
+        expectedInput: "callback",
+        metadata: { menuKind: "context", messageId: 7, stage: "details" },
+      });
       const ctx = callback("compact:details");
       await handleCompactDetails(ctx, deps);
-      expect(ctx.editMessageText).toHaveBeenCalledWith(t("context.confirm_text", { title: shown }), expect.anything());
+      expect(ctx.editMessageText).toHaveBeenCalledWith(
+        t("context.confirm_text", { title: shown }),
+        expect.anything(),
+      );
     }
-    expect(mocked.title).toHaveBeenCalledWith({ id: "session", directory: "/project", title: "Task" });
+    expect(mocked.title).toHaveBeenCalledWith({
+      id: "session",
+      directory: "/project",
+      title: "Task",
+    });
   });
 
   it("answers the callback before waiting for Telegram to edit the confirmation", async () => {
     const deps = createTestAppContainer();
-    deps.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "context", messageId: 7, stage: "details" } });
+    deps.interactionManager.start({
+      kind: "inline",
+      expectedInput: "callback",
+      metadata: { menuKind: "context", messageId: 7, stage: "details" },
+    });
     const ctx = callback("compact:details");
     let finishEdit!: (value: true) => void;
-    vi.mocked(ctx.editMessageText).mockReturnValue(new Promise<true>((resolve) => { finishEdit = resolve; }));
+    vi.mocked(ctx.editMessageText).mockReturnValue(
+      new Promise<true>((resolve) => {
+        finishEdit = resolve;
+      }),
+    );
 
     const pending = handleCompactDetails(ctx, deps);
     await vi.waitFor(() => expect(ctx.editMessageText).toHaveBeenCalledOnce());

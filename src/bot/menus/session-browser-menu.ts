@@ -54,7 +54,8 @@ function projectLabels(names: string[]): string[] {
   return names.map((name, index) => {
     if (
       !shortened.some(
-        (other, otherIndex) => otherIndex !== index && other === shortened[index] && names[otherIndex] !== name,
+        (other, otherIndex) =>
+          otherIndex !== index && other === shortened[index] && names[otherIndex] !== name,
       )
     ) {
       return shortened[index]!;
@@ -93,9 +94,11 @@ function projectNames(rows: SessionBrowserRow[]): string[] {
   );
 }
 
-function formatTagChips(tags: string[], indent = ""): string {
-  if (tags.length === 0) return indent;
-  return `${indent}${tags.map((tag) => `#${tag}`).join(" ")}`;
+function rowChips(row: SessionBrowserRow): string[] {
+  return [
+    ...row.tags.map((tag) => `#${tag}`),
+    ...(row.readOnly ? [t("sessions.read_only_badge")] : []),
+  ];
 }
 
 function formatProjectRowLabel(
@@ -107,7 +110,8 @@ function formatProjectRowLabel(
   const date = new Date(row.session.time?.created ?? 0).toLocaleDateString(locale);
   const marker = row.session.id === currentSessionId ? `${t("sessions.current_marker")} ` : "";
   const indent = row.depth > 0 ? "↳ " : "";
-  const tags = row.tags.length > 0 ? ` ${row.tags.map((tag) => `#${tag}`).join(" ")}` : "";
+  const chips = rowChips(row);
+  const tags = chips.length > 0 ? ` ${chips.join(" ")}` : "";
   const glyph = SESSION_BROWSER_STATUS_GLYPHS[row.status];
   const prefix = `${absoluteIndex}. ${marker}${indent}`;
   const suffix = ` (${date})${tags} ${glyph}`;
@@ -126,21 +130,22 @@ function formatRecentRowLabel(row: SessionBrowserRow, projectName: string): stri
   const glyph = SESSION_BROWSER_STATUS_GLYPHS[row.status];
   const indent = row.depth > 0 ? "↳ " : "";
   const base = `${glyph} [${projectName}] ${indent}`;
-  const tags = row.tags.length > 0 ? ` ${row.tags.map((tag) => `#${tag}`).join(" ")}` : "";
+  const chips = rowChips(row);
+  const tags = chips.length > 0 ? ` ${chips.join(" ")}` : "";
   const baseLength = [...base].length;
   const title = formatSessionTitle(row.session.title);
   if (baseLength >= MAX_BUTTON_LABEL_LENGTH) {
-    return limitChars(formatTagChips(row.tags, `${base}${title}`), MAX_BUTTON_LABEL_LENGTH);
+    return limitChars(
+      chips.length > 0 ? `${base}${title} ${chips.join(" ")}` : `${base}${title}`,
+      MAX_BUTTON_LABEL_LENGTH,
+    );
   }
   const tagsBudget = Math.min(
     [...tags].length,
     Math.max(0, MAX_BUTTON_LABEL_LENGTH - baseLength - 8),
   );
   const fittedTags = [...tags].length > tagsBudget ? limitChars(tags, tagsBudget) : tags;
-  const titleBudget = Math.max(
-    0,
-    MAX_BUTTON_LABEL_LENGTH - baseLength - [...fittedTags].length,
-  );
+  const titleBudget = Math.max(0, MAX_BUTTON_LABEL_LENGTH - baseLength - [...fittedTags].length);
   return `${base}${limitChars(title, titleBudget)}${fittedTags}`;
 }
 
@@ -199,18 +204,12 @@ export function buildSessionBrowserKeyboard(input: SessionBrowserKeyboardInput):
     },
   });
 
-  if (
-    !input.searchRevision &&
-    input.scope === "project" &&
-    input.showSearchButton !== false
-  ) {
+  if (!input.searchRevision && input.scope === "project" && input.showSearchButton !== false) {
     keyboard.text(t("sessions.search.button"), "session:search").row();
   }
 
   const recentProjectNames =
-    !input.searchRevision && input.scope === "all"
-      ? projectLabels(projectNames(input.rows))
-      : [];
+    !input.searchRevision && input.scope === "all" ? projectLabels(projectNames(input.rows)) : [];
 
   input.rows.forEach((row, index) => {
     const callbackData = input.searchRevision

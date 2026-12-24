@@ -7,6 +7,7 @@ import { getStoredModel } from "../../app/services/model-selection-service.js";
 import { logger } from "../../utils/logger.js";
 import { t } from "../../i18n/index.js";
 import { isRecord } from "../../utils/type-guards.js";
+import { replyIfReadOnlySession } from "../services/read-only-guard.js";
 import { alert, cancelMenu } from "./feedback.js";
 import {
   goalCancelData,
@@ -82,9 +83,23 @@ export async function handleGoalCallback(ctx: Context, deps: GoalCallbackDeps): 
     await alert(ctx, "goal.action_error");
     return true;
   }
+  const session = getCurrentSession();
+  if (
+    session?.id !== confirmation.sessionId ||
+    session.directory !== confirmation.directory ||
+    isForegroundBusy(deps)
+  ) {
+    deps.interactionManager.clear("goal_invalidated");
+    await alert(ctx, "inline.inactive_callback");
+    await ctx.editMessageText(t("inline.inactive_callback")).catch(() => {});
+    return true;
+  }
+  if (await replyIfReadOnlySession(ctx, session)) {
+    deps.interactionManager.clear("goal_read_only");
+    return true;
+  }
   const current = await deps.goalService.read(confirmation.sessionId, confirmation.directory);
   const stillActive = readConfirmation(deps);
-  const session = getCurrentSession();
   if (
     !stillActive ||
     stillActive.messageId !== confirmation.messageId ||

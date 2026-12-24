@@ -4,19 +4,28 @@ export interface AttachedSessionState {
   sessionId: string;
   directory: string;
   busy: boolean;
+  readOnly: boolean;
 }
 
 export class AttachManager {
   private state: AttachedSessionState | null = null;
 
-  attach(sessionId: string, directory: string): void {
+  attach(sessionId: string, directory: string, options?: { readOnly?: boolean }): void {
     this.state = {
       sessionId,
       directory,
       busy: false,
+      readOnly: options?.readOnly === true,
     };
 
     logger.info(`[Attach] Attached to session: session=${sessionId}, directory=${directory}`);
+  }
+
+  markReadOnly(sessionId: string, readOnly: boolean): void {
+    if (!this.state || this.state.sessionId !== sessionId || this.state.readOnly === readOnly) {
+      return;
+    }
+    this.state.readOnly = readOnly;
   }
 
   clear(reason: string): void {

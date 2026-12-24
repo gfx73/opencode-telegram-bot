@@ -2,7 +2,10 @@ import { Bot, Context } from "grammy";
 import type { Event } from "@opencode-ai/sdk/v2";
 import { config } from "../../config.js";
 import { opencodeServerVersion } from "../../opencode/client.js";
-import { getCurrentSession, reconcileSelectedSessionTitle } from "../../app/services/session-service.js";
+import {
+  getCurrentSession,
+  reconcileSelectedSessionTitle,
+} from "../../app/services/session-service.js";
 import type { SessionInfo } from "../../app/types/session.js";
 import { countToolCall } from "../../app/formatters/compact-summary-formatter.js";
 import {
@@ -72,7 +75,8 @@ export type EventSubscriptionServiceDeps = Pick<
   | "scheduledTaskRuntime"
   | "sessionMetricsManager"
   | "summaryAggregator"
-> & Partial<Pick<AppContainer, "manualCompaction">>;
+> &
+  Partial<Pick<AppContainer, "manualCompaction">>;
 
 /** The idle OpenCode sends for an interrupted execution, marked the way the V2 adapter does. */
 function buildInterruptedIdleEvents(sessionId: string): Event[] {
@@ -125,7 +129,12 @@ class EventSubscriptionService implements BotEventSubscriptionService {
       },
     });
     if (deps.manualCompaction) {
-      registerManualCompactionPresentation(deps.manualCompaction, deps.interactionManager, this.policy, this.runtime.delivery);
+      registerManualCompactionPresentation(
+        deps.manualCompaction,
+        deps.interactionManager,
+        this.policy,
+        this.runtime.delivery,
+      );
     }
     this.routeEvent = this.createRouter();
     const deliverNotice = createBackgroundNoticeDelivery(this.policy, this.runtime.delivery);
@@ -223,7 +232,8 @@ class EventSubscriptionService implements BotEventSubscriptionService {
       deps: { ...this.deps, captureMinimalProgressEnd: this.captureMinimalProgressEnd },
       isForegroundSession: this.policy.isForegroundSession,
       isCurrent: () => this.routeEvent === route,
-      onLiveToolActivity: (sessionId, callId) => this.runtime.noteMinimalWork(sessionId, { callId }),
+      onLiveToolActivity: (sessionId, callId) =>
+        this.runtime.noteMinimalWork(sessionId, { callId }),
       onSelectedTitleChanged: (previous, title) => this.publishTitle(previous, title),
     });
     return route;
@@ -330,7 +340,7 @@ class EventSubscriptionService implements BotEventSubscriptionService {
 
     // A pickup or cancel of a waiting message in the gap was missed with the other events.
     const session = getCurrentSession();
-    if (session) {
+    if (session && !this.deps.attachManager.getSnapshot()?.readOnly) {
       this.reconcileTitle(session, true);
       logger.debug(`[Bot] Reconciling the session inbox after reconnect: session=${session.id}`);
       reconcileInboxPrompts(session.id).catch((error) => {
@@ -367,7 +377,11 @@ class EventSubscriptionService implements BotEventSubscriptionService {
       task: () => reconcileSelectedSessionTitle(session),
       onSuccess: (previous) => {
         const selected = getCurrentSession();
-        if (previous && selected?.id === previous.id && (!onReconnect || getShowConnectionNotices())) {
+        if (
+          previous &&
+          selected?.id === previous.id &&
+          (!onReconnect || getShowConnectionNotices())
+        ) {
           this.publishTitle(previous, selected.title, onReconnect);
         }
       },
@@ -377,9 +391,12 @@ class EventSubscriptionService implements BotEventSubscriptionService {
   private publishTitle(previous: SessionInfo, title: string, isConnectionNotice = false): void {
     if (this.deps.renameManager.isSubmittingTitle(previous.id, title)) return;
     const destination = this.getChatDestination();
-    if (!destination || getDashboardButtonLabel(previous.title) === getDashboardButtonLabel()) return;
+    if (!destination || getDashboardButtonLabel(previous.title) === getDashboardButtonLabel())
+      return;
     this.deps.keyboardManager.initialize(destination.api, destination.chatId);
-    this.deps.keyboardManager.scheduleDashboardTitleUpdate(destination.chatId, { isConnectionNotice });
+    this.deps.keyboardManager.scheduleDashboardTitleUpdate(destination.chatId, {
+      isConnectionNotice,
+    });
   }
 
   private getChatDestination(): TelegramDestination | null {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Context } from "grammy";
 import { defined } from "../../helpers/defined.js";
 import { createIncomingPrompt } from "../../../src/app/types/prompt.js";
+import { t } from "../../../src/i18n/index.js";
 
 const processUserPromptMock = vi.hoisted(() => vi.fn());
 const getPromptQueueModeMock = vi.hoisted(() => vi.fn());
@@ -10,6 +11,7 @@ const getKeyboardMock = vi.hoisted(() => vi.fn());
 const sendBotTextMock = vi.hoisted(() => vi.fn());
 const getCurrentSettingsSessionMock = vi.hoisted(() => vi.fn());
 const handOverPreparedPromptMock = vi.hoisted(() => vi.fn());
+const isSessionReadOnlyMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../src/bot/handlers/prompt-handover.js", () => ({
   handOverPreparedPrompt: handOverPreparedPromptMock,
@@ -27,6 +29,14 @@ vi.mock("../../../src/app/stores/settings-store.js", () => ({
 
 vi.mock("../../../src/app/services/run-control-service.js", () => ({
   isForegroundBusy: isForegroundBusyMock,
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: isSessionReadOnlyMock,
+  isReadOnlyDirectory: isSessionReadOnlyMock,
 }));
 
 vi.mock("../../../src/bot/messages/telegram-text.js", () => ({
@@ -86,6 +96,7 @@ describe("bot/handlers/prompt-queue-dispatch", () => {
     isForegroundBusyMock.mockReset().mockReturnValue(false);
     getKeyboardMock.mockReset().mockReturnValue(KEYBOARD);
     sendBotTextMock.mockReset().mockResolvedValue(undefined);
+    isSessionReadOnlyMock.mockReset().mockResolvedValue(false);
     initializePromptQueueDispatch(DEPS);
   });
 
@@ -95,7 +106,10 @@ describe("bot/handlers/prompt-queue-dispatch", () => {
 
     function handOverOnePrompt(): void {
       promptHandover.recordDetach(SESSION, SELECTION);
-      promptHandover.addPrompt("ses-1", { ...createIncomingPrompt("handed over"), selection: SELECTION });
+      promptHandover.addPrompt("ses-1", {
+        ...createIncomingPrompt("handed over"),
+        selection: SELECTION,
+      });
     }
 
     it("queues a message sent after re-attaching behind them while the session is idle", async () => {
@@ -160,6 +174,40 @@ describe("bot/handlers/prompt-queue-dispatch", () => {
 
       expect(handOverPreparedPromptMock).not.toHaveBeenCalled();
       expect(promptQueue.list().map((item) => item.text)).toEqual(["still busy"]);
+    });
+  });
+
+  describe("read-only session", () => {
+    it("blocks queueing a prompt with the read-only message", async () => {
+      getCurrentSettingsSessionMock.mockReturnValue({
+        id: "ses-1",
+        title: "Session",
+        directory: "D:/missing",
+      });
+      isForegroundBusyMock.mockReturnValue(true);
+      isSessionReadOnlyMock.mockResolvedValue(true);
+      const ctx = makeContext();
+
+      await expect(tryEnqueuePrompt(ctx, "do the thing")).resolves.toBe(true);
+
+      expect(promptQueue.size()).toBe(0);
+      expect(replyMock).toHaveBeenCalledWith(t("readonly.session_blocked"));
+      expect(processUserPromptMock).not.toHaveBeenCalled();
+    });
+
+    it("does not dispatch a queued prompt while the session is read-only", async () => {
+      getCurrentSettingsSessionMock.mockReturnValue({
+        id: "ses-1",
+        title: "Session",
+        directory: "D:/missing",
+      });
+      promptQueue.add(createIncomingPrompt("waiting"));
+      isSessionReadOnlyMock.mockResolvedValue(true);
+
+      await dispatchNextQueuedPrompt();
+
+      expect(promptQueue.size()).toBe(1);
+      expect(processUserPromptMock).not.toHaveBeenCalled();
     });
   });
 

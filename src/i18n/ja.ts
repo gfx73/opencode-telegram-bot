@@ -235,6 +235,9 @@ export const ja: I18nDictionary = {
   "sessions.empty_filtered":
     "📭 セッションが見つかりません。\n\n/projects で別のプロジェクトを選択してください。",
   "sessions.select": "セッションを選択してください：",
+  "sessions.read_only_badge": "読み取り専用",
+  "readonly.session_blocked":
+    "🔒 このセッションはフォルダーが存在しないため読み取り専用です。履歴は閲覧できますが、続行はできません。",
   "sessions.current_marker": "（現在）",
   "sessions.search.button": "🔍 検索",
   "sessions.search.prompt": "🔍 セッションのタイトルまたはIDを入力してください：",

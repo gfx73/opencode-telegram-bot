@@ -141,16 +141,41 @@ describe("app/services/session-list-service", () => {
     expect(mocked.sessionListMock.mock.calls.map(([params]) => params.limit)).toEqual([3, 6]);
   });
 
-  it("drops sessions whose folder is confirmed missing", async () => {
+  it("keeps sessions whose folder is confirmed missing and marks them read-only", async () => {
     mocked.failingFolders = new Set(["/gone"]);
     mocked.sessionListMock.mockResolvedValue({
-      data: [createSession("gone", "/gone", 300), createSession("visible", "/repo", 200)],
+      data: [
+        createSession("gone", "/gone", 300),
+        createSession("gone-2", "/gone", 250),
+        createSession("visible", "/repo", 200),
+      ],
       error: null,
     });
 
     const page = await loadSessionPage(realProject, 0, 10);
 
-    expect(page.sessions.map((session) => session.id)).toEqual(["visible"]);
+    expect(page.sessions.map((session) => session.id)).toEqual(["gone", "gone-2", "visible"]);
+    expect(page.sessions.map((session) => session.readOnly)).toEqual([true, true, false]);
+    expect(mocked.fileListMock.mock.calls.filter(([query]) => query.path === "/gone")).toHaveLength(
+      1,
+    );
+  });
+
+  it("includes missing-folder sessions in search results and marks them read-only", async () => {
+    mocked.failingFolders = new Set(["/gone"]);
+    mocked.sessionListMock.mockResolvedValue({
+      data: [
+        createSession("gone-match", "/gone", 300, { title: "Match missing" }),
+        createSession("visible-match", "/repo", 200, { title: "Match visible" }),
+        createSession("other", "/repo", 100, { title: "Unrelated" }),
+      ],
+      error: null,
+    });
+
+    const results = await searchSessions(realProject, "match", () => true);
+
+    expect(results.map((session) => session.id)).toEqual(["gone-match", "visible-match"]);
+    expect(results.map((session) => session.readOnly)).toEqual([true, false]);
   });
 
   it("searches a real project by projectID and maps metadata in results", async () => {

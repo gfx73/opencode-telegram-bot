@@ -1,8 +1,5 @@
 import type { InlineKeyboard } from "grammy";
-import type {
-  RecentSession,
-  RecentStatus,
-} from "../../app/services/recent-sessions-service.js";
+import type { RecentSession, RecentStatus } from "../../app/services/recent-sessions-service.js";
 import type { SessionBrowserRow } from "../../app/services/session-browser-service.js";
 import { parseSessionUiMetadata } from "../../app/services/session-ui-metadata.js";
 import { RECENT_CALLBACK_PREFIX, buildSessionBrowserMenuView } from "./session-browser-menu.js";
@@ -26,7 +23,7 @@ export function buildRecentMenu(rows: RecentSession[]): {
       depth: 0,
       status,
       tags: sessionUi?.tags ?? [],
-      readOnly: false,
+      readOnly: session.readOnly === true,
     };
   });
   return buildSessionBrowserMenuView({

@@ -26,10 +26,19 @@ const mocked = vi.hoisted(() => ({
   clearPromptResponseModeMock: vi.fn(),
   inboxCancelMock: vi.fn(),
   withdrawHandedOverPromptsMock: vi.fn(),
+  isSessionReadOnlyMock: vi.fn(),
 }));
 
 vi.mock("../../../src/app/services/session-service.js", () => ({
   getCurrentSession: vi.fn(() => mocked.currentSession),
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: mocked.isSessionReadOnlyMock,
+  isReadOnlyDirectory: mocked.isSessionReadOnlyMock,
 }));
 
 vi.mock("../../../src/opencode/client.js", () => ({
@@ -110,7 +119,20 @@ describe("bot/commands/abort", () => {
     mocked.markAttachedSessionIdleMock.mockResolvedValue(undefined);
     mocked.clearPromptResponseModeMock.mockReset();
     mocked.withdrawHandedOverPromptsMock.mockReset().mockResolvedValue(undefined);
+    mocked.isSessionReadOnlyMock.mockReset().mockResolvedValue(false);
     __resetUserAbortErrorSuppressionForTests();
+  });
+
+  it("treats abort in a read-only session as no active run without directory calls", async () => {
+    mocked.currentSession = { id: "session-1", title: "Session", directory: "D:/missing" };
+    mocked.isSessionReadOnlyMock.mockResolvedValue(true);
+    const reply = vi.fn().mockResolvedValue({ message_id: 1 });
+
+    await abortCurrentOperation({ chat: { id: 1 }, reply } as never, createDeps());
+
+    expect(reply).toHaveBeenCalledExactlyOnceWith(t("stop.success"));
+    expect(mocked.abortMock).not.toHaveBeenCalled();
+    expect(mocked.statusMock).not.toHaveBeenCalled();
   });
 
   it("withdraws what /detach handed over to the session before aborting it", async () => {

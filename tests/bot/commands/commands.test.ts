@@ -46,6 +46,15 @@ const mocked = vi.hoisted(() => ({
   safeBackgroundTaskMock: vi.fn(),
   suppressionRegisterMock: vi.fn(),
   attachToSessionMock: vi.fn(),
+  sessionReadOnly: false,
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: vi.fn(async () => mocked.sessionReadOnly),
+  isReadOnlyDirectory: vi.fn(async () => mocked.sessionReadOnly),
 }));
 
 vi.mock("../../../src/app/stores/settings-store.js", () => ({
@@ -214,6 +223,7 @@ describe("bot/commands/commands", () => {
       title: "Session",
       directory: "D:\\Projects\\Repo",
     };
+    mocked.sessionReadOnly = false;
 
     mocked.commandListMock.mockReset();
     mocked.sessionStatusMock.mockReset();
@@ -310,6 +320,30 @@ describe("bot/commands/commands", () => {
     expect(state?.expectedInput).toBe("mixed");
     expect(state?.metadata.stage).toBe("confirm");
     expect(state?.metadata.commandName).toBe("poem");
+  });
+
+  it("blocks executing a command in a read-only session with a clear message", async () => {
+    mocked.sessionReadOnly = true;
+    container.interactionManager.start({
+      kind: "custom",
+      expectedInput: "mixed",
+      metadata: {
+        flow: "commands",
+        stage: "confirm",
+        messageId: 405,
+        projectDirectory: "D:\\Projects\\Repo",
+        commandName: "poem",
+      },
+    });
+
+    const ctx = createCallbackContext("commands:execute", 405);
+    const handled = await handleCommandsCallback(ctx, createDeps());
+
+    expect(handled).toBe(true);
+    expect(ctx.reply).toHaveBeenCalledWith(t("readonly.session_blocked"));
+    expect(mocked.sessionCommandMock).not.toHaveBeenCalled();
+    expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
+    expect(mocked.safeBackgroundTaskMock).not.toHaveBeenCalled();
   });
 
   it("executes selected command from callback", async () => {
@@ -445,10 +479,7 @@ describe("bot/commands/commands", () => {
         entities: [{ type: "code", offset: t("commands.executing_prefix").length + 1, length: 5 }],
       },
     );
-    expect(mocked.suppressionRegisterMock).toHaveBeenCalledWith(
-      "session-1",
-      "/poem about spring",
-    );
+    expect(mocked.suppressionRegisterMock).toHaveBeenCalledWith("session-1", "/poem about spring");
     expect(mocked.sessionCommandMock).toHaveBeenCalledWith({
       sessionID: "session-1",
       directory: "D:\\Projects\\Repo",
@@ -739,7 +770,9 @@ describe("bot/commands/commands", () => {
     expect(handled).toBe(true);
     expect(ctx.editMessageText).toHaveBeenCalledTimes(1);
 
-    const [text, options] = defined((ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0]) as [
+    const [text, options] = defined(
+      (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
+    ) as [
       string,
       { reply_markup: { inline_keyboard: Array<Array<{ callback_data?: string; text: string }>> } },
     ];
@@ -850,7 +883,9 @@ describe("bot/commands/commands", () => {
       expect(ctx.deleteMessage).toHaveBeenCalledTimes(1);
       expect(ctx.reply).toHaveBeenCalledWith(t("commands.search.prompt"), {
         reply_markup: expect.objectContaining({
-          inline_keyboard: [[{ text: t("commands.search.cancel"), callback_data: "commands:search:cancel" }]],
+          inline_keyboard: [
+            [{ text: t("commands.search.cancel"), callback_data: "commands:search:cancel" }],
+          ],
         }),
       });
       expect(container.interactionManager.getSnapshot()).toMatchObject({
@@ -938,7 +973,9 @@ describe("bot/commands/commands", () => {
       expect(mocked.commandListMock).toHaveBeenCalledTimes(1);
       const ctx = createTextContext("a".repeat(110));
       await handleCommandsSearchTextInput(ctx, createDeps());
-      expect(ctx.reply).toHaveBeenCalledWith(t("commands.search.no_results", { query: "a".repeat(100) }));
+      expect(ctx.reply).toHaveBeenCalledWith(
+        t("commands.search.no_results", { query: "a".repeat(100) }),
+      );
       expect(container.interactionManager.getSnapshot()?.metadata.query).toHaveLength(100);
     });
 
@@ -950,7 +987,9 @@ describe("bot/commands/commands", () => {
       expect(ctx.deleteMessage).toHaveBeenCalledTimes(1);
       expect(ctx.reply).toHaveBeenCalledWith(t("commands.search.prompt"), {
         reply_markup: expect.objectContaining({
-          inline_keyboard: [[{ text: t("commands.search.cancel"), callback_data: "commands:search:cancel" }]],
+          inline_keyboard: [
+            [{ text: t("commands.search.cancel"), callback_data: "commands:search:cancel" }],
+          ],
         }),
       });
       expect(container.interactionManager.getSnapshot()?.metadata.stage).toBe("input");
@@ -1135,7 +1174,10 @@ describe("bot/commands/commands", () => {
         await showResults();
         const ctx = createCallbackContext("commands:search:result:0", 903);
         vi.mocked(ctx.editMessageText).mockImplementationOnce(async () => {
-          startInteractionForTest(container.interactionManager, { kind, expectedInput: "callback" });
+          startInteractionForTest(container.interactionManager, {
+            kind,
+            expectedInput: "callback",
+          });
           throw new Error("Telegram edit failed");
         });
         await expect(handleCommandsCallback(ctx, createDeps())).resolves.toBe(true);
@@ -1151,7 +1193,9 @@ describe("bot/commands/commands", () => {
       vi.mocked(ctx.editMessageText).mockRejectedValueOnce(new Error("Telegram edit failed"));
       await expect(handleCommandsCallback(ctx, createDeps())).resolves.toBe(true);
       expect(container.interactionManager.getSnapshot()).toBeNull();
-      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: t("callback.processing_error") });
+      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+        text: t("callback.processing_error"),
+      });
       expect(mocked.sessionCommandMock).not.toHaveBeenCalled();
     });
 

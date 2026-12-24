@@ -17,6 +17,15 @@ import type { AppContainer } from "../../../src/app/bootstrap/app-container.js";
 const mocked = vi.hoisted(() => ({
   questionReplyMock: vi.fn(),
   questionRejectMock: vi.fn(),
+  isReadOnlyDirectory: vi.fn(),
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isReadOnlyDirectory: mocked.isReadOnlyDirectory,
+  isSessionReadOnly: mocked.isReadOnlyDirectory,
 }));
 
 vi.mock("../../../src/opencode/client.js", () => ({
@@ -131,6 +140,29 @@ describe("bot question menu/callbacks", () => {
     mocked.questionReplyMock.mockResolvedValue({ data: true, error: undefined });
     mocked.questionRejectMock.mockReset();
     mocked.questionRejectMock.mockResolvedValue({ data: true, error: undefined });
+    mocked.isReadOnlyDirectory.mockReset().mockResolvedValue(false);
+  });
+
+  it("blocks poll callbacks and text answers in a read-only session without calling OpenCode", async () => {
+    const api = createApi([100]);
+    mocked.isReadOnlyDirectory.mockResolvedValue(true);
+    container.questionManager.startQuestions([QUESTION_ONE], "req-ro", "session-1");
+    await showCurrentQuestion(api, 123, createDeps());
+
+    const callback = createCallbackContext("question:select:0:0", 100, api);
+    expect(await handleQuestionCallback(callback, createDeps())).toBe(true);
+    expect(callback.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("readonly.session_blocked"),
+      show_alert: true,
+    });
+    expect(mocked.questionReplyMock).not.toHaveBeenCalled();
+    expect(mocked.questionRejectMock).not.toHaveBeenCalled();
+
+    container.questionManager.startCustomInput(0);
+    const text = createTextContext("custom answer", api);
+    await handleQuestionTextAnswer(text, createDeps());
+    expect(text.reply).toHaveBeenCalledWith(t("readonly.session_blocked"));
+    expect(mocked.questionReplyMock).not.toHaveBeenCalled();
   });
 
   it("shows question details and keyboard in one message", async () => {
@@ -177,7 +209,9 @@ describe("bot question menu/callbacks", () => {
     const sendRichMessage = vi
       .fn()
       .mockRejectedValueOnce(
-        Object.assign(new Error("Bad Request: RICH_MESSAGE_BLOCK_UNSUPPORTED"), { error_code: 400 }),
+        Object.assign(new Error("Bad Request: RICH_MESSAGE_BLOCK_UNSUPPORTED"), {
+          error_code: 400,
+        }),
       );
     const api = {
       sendMessage,
@@ -733,7 +767,11 @@ describe("bot question menu/callbacks", () => {
   it("submits a multi-select question whose only ticked item is the custom text", async () => {
     const api = createApi([840, 841]);
 
-    container.questionManager.startQuestions([MULTIPLE_QUESTION], "req-multi-only-custom", "session-1");
+    container.questionManager.startQuestions(
+      [MULTIPLE_QUESTION],
+      "req-multi-only-custom",
+      "session-1",
+    );
     await showCurrentQuestion(api, 123, createDeps());
     await pressButton("question:custom:0", 840, api);
     await handleQuestionTextAnswer(createTextContext("Only mine", api), createDeps());
@@ -785,7 +823,11 @@ describe("bot question menu/callbacks", () => {
       ],
     };
 
-    container.questionManager.startQuestions([searchQuestion, QUESTION_ONE], "req-values", "session-1");
+    container.questionManager.startQuestions(
+      [searchQuestion, QUESTION_ONE],
+      "req-values",
+      "session-1",
+    );
     await showCurrentQuestion(api, 123, createDeps());
     await pressButton("question:select:0:0", 910, api);
     await pressButton("question:select:1:1", 911, api);

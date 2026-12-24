@@ -10,6 +10,7 @@ const mocked = vi.hoisted(() => ({
   messages: vi.fn(),
   message: vi.fn(),
   status: vi.fn(),
+  fileList: vi.fn(),
   setCurrentSession: vi.fn(),
   applySessionSettings: vi.fn(),
   attachToSession: vi.fn(),
@@ -24,6 +25,8 @@ const mocked = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../src/opencode/client.js", () => ({
+  opencodeServerVersion: "v2",
+  opencodeV2Client: { file: { list: mocked.fileList } },
   opencodeClient: {
     session: {
       get: mocked.getSession,
@@ -120,7 +123,10 @@ function deps(): BackgroundSessionOpenDeps {
 }
 
 const replyMessages = [
-  { info: { id: "m1", role: "assistant", time: { created: 200, completed: 250 } }, parts: [{ type: "text", text: "the answer" }] },
+  {
+    info: { id: "m1", role: "assistant", time: { created: 200, completed: 250 } },
+    parts: [{ type: "text", text: "the answer" }],
+  },
 ];
 
 describe("clearing the unread reply mark on session selection", () => {
@@ -129,6 +135,7 @@ describe("clearing the unread reply mark on session selection", () => {
     mocked.messages.mockReset().mockResolvedValue({ data: replyMessages, error: null });
     mocked.message.mockReset().mockResolvedValue({ data: null, error: null });
     mocked.status.mockReset().mockResolvedValue({ data: {}, error: null });
+    mocked.fileList.mockReset().mockResolvedValue({ data: [], error: undefined });
     mocked.applySessionSettings.mockReset().mockResolvedValue(false);
     mocked.attachToSession.mockReset().mockResolvedValue(undefined);
     mocked.resolveProjectAgent.mockReset().mockResolvedValue("build");
@@ -136,7 +143,9 @@ describe("clearing the unread reply mark on session selection", () => {
     mocked.markRead.mockReset();
     mocked.sendBotText.mockReset().mockResolvedValue(undefined);
     mocked.sendRenderedBotPart.mockReset().mockResolvedValue(undefined);
-    mocked.getCurrentProject.mockReset().mockReturnValue({ id: "p1", worktree: "/repo", name: "repo" });
+    mocked.getCurrentProject
+      .mockReset()
+      .mockReturnValue({ id: "p1", worktree: "/repo", name: "repo" });
   });
 
   it("marks the session read with the shown reply's completion time", async () => {
@@ -147,6 +156,44 @@ describe("clearing the unread reply mark on session selection", () => {
       postSelectAction: "preview",
     });
 
+    expect(mocked.sendRenderedBotPart).toHaveBeenCalledTimes(1);
+    expect(mocked.markRead).toHaveBeenCalledWith("s1", 250);
+  });
+
+  it("selects a read-only session without status probes and still shows its latest reply", async () => {
+    mocked.fileList.mockImplementation(async ({ path }: { path: string }) =>
+      path === "/repo"
+        ? {
+            data: undefined,
+            error: Object.assign(new Error("500"), {
+              name: "ClientError",
+              reason: "UnexpectedStatus",
+              cause: { status: 500 },
+            }),
+          }
+        : { data: [], error: undefined },
+    );
+
+    await selectSessionById(context() as never, deps(), "s1", {
+      source: "menu",
+      deleteCallbackMessage: true,
+      removeCallbackReplyMarkup: false,
+      postSelectAction: "preview",
+    });
+
+    expect(mocked.applySessionSettings).toHaveBeenCalled();
+    expect(mocked.attachToSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session: { id: "s1", title: "Session", directory: "/repo" },
+        readOnly: true,
+      }),
+    );
+    expect(mocked.status).not.toHaveBeenCalled();
+    expect(mocked.messages).toHaveBeenCalledWith({
+      sessionID: "s1",
+      directory: "/repo",
+      limit: 20,
+    });
     expect(mocked.sendRenderedBotPart).toHaveBeenCalledTimes(1);
     expect(mocked.markRead).toHaveBeenCalledWith("s1", 250);
   });
@@ -188,7 +235,9 @@ describe("clearing the unread reply mark on session selection", () => {
   });
 
   it("leaves the mark when the notification's reply send fails", async () => {
-    mocked.sendRenderedBotPart.mockRejectedValue(new Error("Forbidden: bot was blocked by the user"));
+    mocked.sendRenderedBotPart.mockRejectedValue(
+      new Error("Forbidden: bot was blocked by the user"),
+    );
 
     await selectSessionById(context() as never, deps(), "s1", {
       source: "background_notification",
@@ -203,7 +252,17 @@ describe("clearing the unread reply mark on session selection", () => {
 
   it("leaves the mark when the reply the notification shows had failed", async () => {
     mocked.messages.mockResolvedValue({
-      data: [{ info: { id: "m1", role: "assistant", error: "boom", time: { created: 200, completed: 250 } }, parts: [{ type: "text", text: "half an answer" }] }],
+      data: [
+        {
+          info: {
+            id: "m1",
+            role: "assistant",
+            error: "boom",
+            time: { created: 200, completed: 250 },
+          },
+          parts: [{ type: "text", text: "half an answer" }],
+        },
+      ],
       error: null,
     });
 
@@ -220,7 +279,12 @@ describe("clearing the unread reply mark on session selection", () => {
 
   it("leaves the mark alone when the notification shows a reply still streaming", async () => {
     mocked.messages.mockResolvedValue({
-      data: [{ info: { id: "m1", role: "assistant", time: { created: 200 } }, parts: [{ type: "text", text: "so far" }] }],
+      data: [
+        {
+          info: { id: "m1", role: "assistant", time: { created: 200 } },
+          parts: [{ type: "text", text: "so far" }],
+        },
+      ],
       error: null,
     });
 
@@ -237,7 +301,12 @@ describe("clearing the unread reply mark on session selection", () => {
 
   it("leaves the mark alone when the preview shows a reply still streaming", async () => {
     mocked.messages.mockResolvedValue({
-      data: [{ info: { id: "m1", role: "assistant", time: { created: 200 } }, parts: [{ type: "text", text: "so far" }] }],
+      data: [
+        {
+          info: { id: "m1", role: "assistant", time: { created: 200 } },
+          parts: [{ type: "text", text: "so far" }],
+        },
+      ],
       error: null,
     });
 

@@ -23,10 +23,7 @@ interface ProjectSwitchContextInfo {
 }
 
 type ProjectSwitchReplyMarkup =
-  | InlineKeyboardMarkup
-  | ReplyKeyboardMarkup
-  | ReplyKeyboardRemove
-  | ForceReply;
+  InlineKeyboardMarkup | ReplyKeyboardMarkup | ReplyKeyboardRemove | ForceReply;
 
 export interface ProjectSwitchPresentation {
   initializeKeyboard(ctx: Context): void;
@@ -41,12 +38,13 @@ export interface ProjectSwitchPresentation {
   ): ProjectSwitchReplyMarkup;
 }
 
-export type ProjectSwitchDeps = DetachSessionDeps &
-  Pick<AppContainer, "resetInteractions">;
+export type ProjectSwitchDeps = DetachSessionDeps & Pick<AppContainer, "resetInteractions">;
 
 interface SwitchToProjectOptions extends ProjectSwitchDeps {
   ensureEventSubscription?: AppContainer["ensureEventSubscription"] | undefined;
   presentation: ProjectSwitchPresentation;
+  /** The selected session is read-only; its missing folder is not subscribed to. */
+  readOnly?: boolean | undefined;
 }
 
 export async function switchToProject(
@@ -64,7 +62,7 @@ export async function switchToProject(
   options.resetInteractions(reason);
 
   options.presentation.initializeKeyboard(ctx);
-  if (config.bot.trackBackgroundSessions) {
+  if (config.bot.trackBackgroundSessions && !options.readOnly) {
     await options.ensureEventSubscription?.(project?.worktree);
   }
 
@@ -77,5 +75,10 @@ export async function switchToProject(
   const variantName = formatVariantForButton(currentModel.variant || "default");
   options.presentation.updateKeyboardAgent(currentAgent);
 
-  return options.presentation.createMainKeyboard(currentAgent, currentModel, contextInfo, variantName);
+  return options.presentation.createMainKeyboard(
+    currentAgent,
+    currentModel,
+    contextInfo,
+    variantName,
+  );
 }

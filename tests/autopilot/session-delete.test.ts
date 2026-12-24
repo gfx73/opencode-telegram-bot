@@ -78,6 +78,7 @@ function makeSession(index: number, overrides: Partial<SessionRow> = {}): Sessio
     title: `Session ${index}`,
     directory: "/repo",
     time: { created: 1_700_000_000_000 + index },
+    readOnly: false,
     ...overrides,
   };
 }
@@ -223,11 +224,16 @@ function callbackDataOf(button: unknown): string | undefined {
   return typeof data === "string" ? data : undefined;
 }
 
-function findDeleteAskData(view: { keyboard: { inline_keyboard: Array<Array<unknown>> } }, index: number): string {
+function findDeleteAskData(
+  view: { keyboard: { inline_keyboard: Array<Array<unknown>> } },
+  index: number,
+): string {
   const deleteButtons = view.keyboard.inline_keyboard
     .flat()
     .map(callbackDataOf)
-    .filter((data): data is string => !!data && data.startsWith(`${SESSION_DELETE_CALLBACK_PREFIX}ask:`));
+    .filter(
+      (data): data is string => !!data && data.startsWith(`${SESSION_DELETE_CALLBACK_PREFIX}ask:`),
+    );
   const result = deleteButtons[index];
   if (!result) throw new Error(`missing delete button for row ${index}`);
   return result;
@@ -238,8 +244,7 @@ function findConfirmationButton(
   action: "confirm" | "cancel",
 ): string {
   const options = reply.mock.calls[0]?.[1] as
-    | { reply_markup?: { inline_keyboard?: Array<Array<{ callback_data?: string }>> } }
-    | undefined;
+    { reply_markup?: { inline_keyboard?: Array<Array<{ callback_data?: string }>> } } | undefined;
   const data = options?.reply_markup?.inline_keyboard
     ?.flat()
     .map((button) => button.callback_data)
@@ -666,9 +671,7 @@ describe("Autopilot session deletion flow", () => {
     const options = confirm.apiEditMessageText.mock.calls[0]?.[3] as {
       reply_markup: { inline_keyboard: Array<Array<{ text?: string }>> };
     };
-    const labels = options.reply_markup.inline_keyboard
-      .flat()
-      .map((button) => button.text);
+    const labels = options.reply_markup.inline_keyboard.flat().map((button) => button.text);
     expect(labels.some((label) => label?.includes("Session 1"))).toBe(false);
     expect(labels.some((label) => label?.includes("Session 2"))).toBe(true);
     expect(container.interactionManager.getSnapshot()?.metadata.menuKind).toBe("recent");

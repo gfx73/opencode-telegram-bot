@@ -16,6 +16,8 @@ import { logger } from "../../utils/logger.js";
 import { resolveGoalButton, type GoalButtonAction } from "../keyboards/goal-button.js";
 import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { sendGoalText } from "../messages/goal-delivery.js";
+import { replyReadOnlyBlocked } from "../services/read-only-guard.js";
+import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
 import { convertRichMessage, getIncomingPrompt } from "../handlers/rich-message-handler.js";
 
 export type GoalCommandDeps = Pick<
@@ -57,6 +59,10 @@ export async function goalCommand(
     if (!session) return;
     if (getCurrentSession()?.id !== session.id) {
       await replyGoalText(ctx, deps, t("inline.inactive_callback"));
+      return;
+    }
+    if (await isSessionReadOnly(session)) {
+      await replyReadOnlyBlocked(ctx);
       return;
     }
     deps.goalService.follow(session.id);
@@ -187,6 +193,11 @@ export async function handleGoalTextInput(ctx: Context, deps: GoalCommandDeps): 
       await replyGoalText(ctx, deps, t("inline.inactive_callback"));
       return true;
     }
+    if (await isSessionReadOnly(session)) {
+      deps.interactionManager.clear("goal_read_only");
+      await replyReadOnlyBlocked(ctx);
+      return true;
+    }
     const current = await deps.goalService.read(session.id, session.directory);
     if (deps.interactionManager.getSnapshot()?.metadata.requestId !== state.metadata.requestId)
       return true;
@@ -264,6 +275,10 @@ export async function handleGoalAction(
       token !== deps.goalManager.getControlToken()
     ) {
       await replyGoalText(ctx, deps, t("inline.inactive_callback"));
+      return;
+    }
+    if (await isSessionReadOnly(session)) {
+      await replyReadOnlyBlocked(ctx);
       return;
     }
     const current = await deps.goalService.refresh(session.id, session.directory, false);

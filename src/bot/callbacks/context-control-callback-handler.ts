@@ -1,6 +1,8 @@
 import { Context } from "grammy";
 import { getStoredModel } from "../../app/services/model-selection-service.js";
 import { fetchSessionTitle, getCurrentSession } from "../../app/services/session-service.js";
+import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
+import { replyReadOnlyBlocked } from "../services/read-only-guard.js";
 import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { formatSessionTitle } from "../../app/formatters/session-title-formatter.js";
 import { logger } from "../../utils/logger.js";
@@ -13,7 +15,10 @@ import {
   ensureActiveInlineMenu,
   type InlineMenuDeps,
 } from "../menus/inline-menu.js";
-import { buildCompactConfirmationMenu, getNoSessionContextHint } from "../menus/context-control-menu.js";
+import {
+  buildCompactConfirmationMenu,
+  getNoSessionContextHint,
+} from "../menus/context-control-menu.js";
 import { compactionResultText } from "../events/handlers/manual-compaction-handler.js";
 
 export async function handleCompactDetails(ctx: Context, deps: InlineMenuDeps): Promise<boolean> {
@@ -34,6 +39,12 @@ export async function handleCompactDetails(ctx: Context, deps: InlineMenuDeps): 
   if (!session) {
     clearActiveInlineMenu("context_session_missing", deps);
     await alert(ctx, getNoSessionContextHint());
+    await ctx.deleteMessage().catch(() => {});
+    return true;
+  }
+  if (await isSessionReadOnly(session)) {
+    clearActiveInlineMenu("context_session_read_only", deps);
+    await replyReadOnlyBlocked(ctx);
     await ctx.deleteMessage().catch(() => {});
     return true;
   }
@@ -85,6 +96,12 @@ export async function handleCompactConfirm(
       await ctx.deleteMessage().catch(() => {});
       return true;
     }
+    if (await isSessionReadOnly(session)) {
+      clearActiveInlineMenu("context_session_read_only", deps);
+      await replyReadOnlyBlocked(ctx);
+      await ctx.deleteMessage().catch(() => {});
+      return true;
+    }
 
     const model = getStoredModel();
     const attempt = deps.manualCompaction.reserve(session);
@@ -104,7 +121,8 @@ export async function handleCompactConfirm(
     const progress = deps.manualCompaction.showProgress(attempt, async () => {
       const message = await ctx.reply(t("context.progress"), { disable_notification: true });
       return {
-        finish: (outcome) => api.editMessageText(chatId, message.message_id, compactionResultText(outcome)),
+        finish: (outcome) =>
+          api.editMessageText(chatId, message.message_id, compactionResultText(outcome)),
       };
     });
     safeBackgroundTask({

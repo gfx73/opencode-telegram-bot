@@ -16,7 +16,9 @@ import {
 } from "../../app/services/project-folder-filter.js";
 import { loadLatestAssistantResponse } from "../../app/services/message-history-service.js";
 import type { UserMessageItem } from "../../app/services/message-history-service.js";
+import { isReadOnlyDirectory } from "../../app/services/folder-presence-service.js";
 import { isForegroundBusy } from "../../app/services/run-control-service.js";
+import { replyReadOnlyBlocked } from "../services/read-only-guard.js";
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import { alert, cancelMenu, failure } from "./feedback.js";
@@ -218,7 +220,8 @@ async function sendLatestAssistantResponse(
       options: AGENT_TEXT_LINK_PREVIEW_OPTIONS,
     });
   }
-  if (response.completed) await deliverAssistantDocuments(prepared, api, chatId, { disable_notification: true });
+  if (response.completed)
+    await deliverAssistantDocuments(prepared, api, chatId, { disable_notification: true });
 }
 
 export async function handleMessagesCallback(
@@ -256,6 +259,11 @@ export async function handleMessagesCallback(
         return true;
       }
 
+      if (await isReadOnlyDirectory(metadata.projectDirectory)) {
+        await replyReadOnlyBlocked(ctx);
+        return true;
+      }
+
       await ctx.answerCallbackQuery();
 
       try {
@@ -289,6 +297,11 @@ export async function handleMessagesCallback(
         return true;
       }
 
+      if (await isReadOnlyDirectory(metadata.projectDirectory)) {
+        await replyReadOnlyBlocked(ctx);
+        return true;
+      }
+
       if (!isProjectFolderAllowed(metadata.projectDirectory)) {
         await alert(ctx, "projects.folder_filtered");
         return true;
@@ -308,7 +321,10 @@ export async function handleMessagesCallback(
             return true;
           }
         } catch (error) {
-          logger.error(`[Messages] Could not confirm folder for fork of ${metadata.sessionId}:`, error);
+          logger.error(
+            `[Messages] Could not confirm folder for fork of ${metadata.sessionId}:`,
+            error,
+          );
           await failure(ctx, "messages.fork_error");
           return true;
         }

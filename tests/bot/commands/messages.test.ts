@@ -30,6 +30,7 @@ const mocked = vi.hoisted(() => ({
   sessionGetMock: vi.fn(),
   sessionRevertMock: vi.fn(),
   sessionForkMock: vi.fn(),
+  fileListMock: vi.fn(),
   attachToSessionMock: vi.fn(),
   setCurrentSessionMock: vi.fn(),
   ingestSessionInfoForCacheMock: vi.fn(),
@@ -76,6 +77,7 @@ vi.mock("../../../src/app/services/session-cache-service.js", () => ({
 
 vi.mock("../../../src/opencode/client.js", () => ({
   opencodeServerVersion: "v2",
+  opencodeV2Client: { file: { list: mocked.fileListMock } },
   opencodeClient: {
     session: {
       messages: mocked.sessionMessagesMock,
@@ -164,6 +166,7 @@ describe("bot/commands/messages", () => {
     mocked.sessionGetMock.mockReset();
     mocked.sessionRevertMock.mockReset();
     mocked.sessionForkMock.mockReset();
+    mocked.fileListMock.mockReset().mockResolvedValue({ data: [], error: undefined });
     mocked.attachToSessionMock.mockReset();
     mocked.setCurrentSessionMock.mockReset();
     mocked.ingestSessionInfoForCacheMock.mockReset();
@@ -198,18 +201,116 @@ describe("bot/commands/messages", () => {
     expect(mocked.sessionMessagesMock).not.toHaveBeenCalled();
   });
 
-  it("does not load messages when session belongs to another project", async () => {
+  it("loads messages from the session directory when it differs from the project worktree", async () => {
     mocked.currentSession = {
       id: "session-2",
       title: "Other",
       directory: "D:\\Projects\\Other",
     };
+    mocked.sessionMessagesMock.mockResolvedValue({
+      data: [makeUserMessage("m1", "older session prompt", 100)],
+      error: null,
+    });
 
     const ctx = createCommandContext(102);
     await messagesCommand(ctx as never, testDeps);
 
-    expect(ctx.reply).toHaveBeenCalledWith(t("messages.session_project_mismatch"));
-    expect(mocked.sessionMessagesMock).not.toHaveBeenCalled();
+    expect(mocked.sessionMessagesMock).toHaveBeenCalledWith({
+      sessionID: "session-2",
+      directory: "D:\\Projects\\Other",
+    });
+    expect(ctx.reply).toHaveBeenCalledWith(t("messages.select"), expect.anything());
+    expect(container.interactionManager.getSnapshot()?.metadata).toMatchObject({
+      projectDirectory: "D:\\Projects\\Other",
+      sessionId: "session-2",
+    });
+  });
+
+  it("opens messages for a read-only session without a selected project", async () => {
+    mocked.currentProject = null;
+    mocked.currentSession = {
+      id: "session-readonly",
+      title: "Old",
+      directory: "D:\\Projects\\Missing",
+    };
+    mocked.fileListMock.mockImplementation(async ({ path }: { path: string }) =>
+      path === "D:\\Projects\\Missing"
+        ? {
+            data: undefined,
+            error: Object.assign(new Error("500"), {
+              name: "ClientError",
+              reason: "UnexpectedStatus",
+              cause: { status: 500 },
+            }),
+          }
+        : { data: [], error: undefined },
+    );
+    mocked.sessionMessagesMock.mockResolvedValue({
+      data: [makeUserMessage("m1", "history prompt", 100)],
+      error: null,
+    });
+
+    const ctx = createCommandContext(103);
+    await messagesCommand(ctx as never, testDeps);
+
+    expect(mocked.sessionMessagesMock).toHaveBeenCalledWith({
+      sessionID: "session-readonly",
+      directory: "D:\\Projects\\Missing",
+    });
+    expect(ctx.reply).toHaveBeenCalledWith(t("messages.select"), expect.anything());
+    expect(container.interactionManager.getSnapshot()?.metadata).toMatchObject({
+      projectDirectory: "D:\\Projects\\Missing",
+      sessionId: "session-readonly",
+    });
+  });
+
+  it("blocks revert and fork in a read-only messages menu while keeping navigation", async () => {
+    mocked.currentProject = null;
+    mocked.currentSession = {
+      id: "session-readonly",
+      title: "Old",
+      directory: "D:/missing",
+    };
+    mocked.fileListMock.mockImplementation(async ({ path }: { path: string }) =>
+      path === "D:/missing"
+        ? {
+            data: undefined,
+            error: Object.assign(new Error("500"), {
+              name: "ClientError",
+              reason: "UnexpectedStatus",
+              cause: { status: 500 },
+            }),
+          }
+        : { data: [], error: undefined },
+    );
+    mocked.sessionMessagesMock.mockResolvedValue({
+      data: [makeUserMessage("m1", "history prompt", 100)],
+      error: null,
+    });
+    const ctx = createCommandContext(104);
+    await messagesCommand(ctx as never, testDeps);
+    const messageId = 104;
+
+    const detail = createCallbackContext("messages:select:0", messageId);
+    await handleMessagesCallback(detail, testDeps);
+    expect(detail.editMessageText).toHaveBeenCalled();
+    expect(container.interactionManager.getSnapshot()?.metadata.stage).toBe("detail");
+
+    const revert = createCallbackContext("messages:revert", messageId);
+    await handleMessagesCallback(revert, testDeps);
+    expect(mocked.sessionRevertMock).not.toHaveBeenCalled();
+    expect(revert.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("readonly.session_blocked"),
+      show_alert: true,
+    });
+
+    const fork = createCallbackContext("messages:fork", messageId);
+    await handleMessagesCallback(fork, testDeps);
+    expect(mocked.sessionForkMock).not.toHaveBeenCalled();
+    expect(fork.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("readonly.session_blocked"),
+      show_alert: true,
+    });
   });
 
   it("shows user messages newest first and starts custom interaction", async () => {
@@ -242,7 +343,9 @@ describe("bot/commands/messages", () => {
     ];
 
     expect(options.reply_markup.inline_keyboard[0]?.[0]?.callback_data).toBe("messages:select:0");
-    expect(options.reply_markup.inline_keyboard[0]?.[0]?.text).toContain("[14:05] newer prompt with line break");
+    expect(options.reply_markup.inline_keyboard[0]?.[0]?.text).toContain(
+      "[14:05] newer prompt with line break",
+    );
     expect(options.reply_markup.inline_keyboard[1]?.[0]?.callback_data).toBe("messages:select:1");
     expect(options.reply_markup.inline_keyboard[1]?.[0]?.text).toContain("[10:03] older prompt");
     expect(options.reply_markup.inline_keyboard[2]?.[0]?.callback_data).toBe("messages:cancel");
@@ -345,7 +448,9 @@ describe("bot/commands/messages", () => {
     const handled = await handleMessagesCallback(ctx, testDeps);
 
     expect(handled).toBe(true);
-    const [text, options] = defined((ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0]) as [
+    const [text, options] = defined(
+      (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
+    ) as [
       string,
       { reply_markup: { inline_keyboard: Array<Array<{ callback_data?: string; text: string }>> } },
     ];
@@ -375,7 +480,9 @@ describe("bot/commands/messages", () => {
     const handled = await handleMessagesCallback(ctx, testDeps);
 
     expect(handled).toBe(true);
-    const [text, options] = defined((ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0]) as [
+    const [text, options] = defined(
+      (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
+    ) as [
       string,
       { reply_markup: { inline_keyboard: Array<Array<{ callback_data?: string; text: string }>> } },
     ];
@@ -638,7 +745,10 @@ describe("bot/commands/messages", () => {
     const ctx = createCallbackContext("messages:fork", 600);
     await handleMessagesCallback(ctx, testDeps);
 
-    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: t("projects.folder_filtered"), show_alert: true });
+    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("projects.folder_filtered"),
+      show_alert: true,
+    });
     expect(mocked.sessionForkMock).not.toHaveBeenCalled();
     expect(mocked.setCurrentSessionMock).not.toHaveBeenCalled();
   });
@@ -666,7 +776,10 @@ describe("bot/commands/messages", () => {
     await handleMessagesCallback(ctx, testDeps);
 
     expect(mocked.sessionGetMock).toHaveBeenCalledExactlyOnceWith({ sessionID: "session-1" });
-    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: t("projects.folder_filtered"), show_alert: true });
+    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("projects.folder_filtered"),
+      show_alert: true,
+    });
     expect(mocked.sessionForkMock).not.toHaveBeenCalled();
     expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
   });
@@ -687,9 +800,14 @@ describe("bot/commands/messages", () => {
       kind: "custom",
       expectedInput: "callback",
       metadata: {
-        flow: "messages", stage: "detail", messageId: 600, projectDirectory: originalDirectory,
-        sessionId: "session-1", messages: [{ id: "msg-1", text: "prompt", created: 1000 }],
-        page: 0, selectedIndex: 0,
+        flow: "messages",
+        stage: "detail",
+        messageId: 600,
+        projectDirectory: originalDirectory,
+        sessionId: "session-1",
+        messages: [{ id: "msg-1", text: "prompt", created: 1000 }],
+        page: 0,
+        selectedIndex: 0,
       },
     });
     const ctx = createCallbackContext("messages:fork", 600);

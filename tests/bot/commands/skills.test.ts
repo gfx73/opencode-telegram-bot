@@ -28,10 +28,21 @@ const mocked = vi.hoisted(() => ({
   } as { id: string; worktree: string } | null,
   commandListMock: vi.fn(),
   processUserPromptMock: vi.fn(),
+  sessionReadOnly: false,
+  currentSession: null as { id: string; title: string; directory: string } | null,
 }));
 
 vi.mock("../../../src/app/stores/settings-store.js", () => ({
   getCurrentProject: vi.fn(() => mocked.currentProject),
+  getCurrentSession: vi.fn(() => mocked.currentSession),
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: vi.fn(async () => mocked.sessionReadOnly),
+  isReadOnlyDirectory: vi.fn(async () => mocked.sessionReadOnly),
 }));
 
 vi.mock("../../../src/opencode/client.js", () => ({
@@ -101,7 +112,8 @@ function createTextContext(text: string): Context {
 
 function createDeps(): ExecuteCommandDeps {
   return {
-    ...container, ensureEventSubscription: vi.fn(),
+    ...container,
+    ensureEventSubscription: vi.fn(),
     bot: {} as Bot<Context>,
   };
 }
@@ -124,6 +136,8 @@ describe("bot/commands/skills", () => {
     mocked.commandListMock.mockReset();
     mocked.processUserPromptMock.mockReset();
     mocked.processUserPromptMock.mockResolvedValue(true);
+    mocked.sessionReadOnly = false;
+    mocked.currentSession = null;
   });
 
   it("shows skills list and starts custom interaction", async () => {
@@ -210,6 +224,32 @@ describe("bot/commands/skills", () => {
     expect(state?.expectedInput).toBe("mixed");
     expect(state?.metadata.stage).toBe("confirm");
     expect(state?.metadata.skillName).toBe("release");
+  });
+
+  it("blocks executing a skill in a read-only session with a clear message", async () => {
+    mocked.sessionReadOnly = true;
+    mocked.currentSession = {
+      id: "session-readonly",
+      title: "Old",
+      directory: "D:\\Projects\\Missing",
+    };
+    container.interactionManager.start({
+      kind: "custom",
+      expectedInput: "mixed",
+      metadata: {
+        flow: "skills",
+        stage: "confirm",
+        messageId: 420,
+        projectDirectory: "D:\\Projects\\Repo",
+        skillName: "borsch",
+      },
+    });
+
+    const ctx = createCallbackContext("skills:execute", 420);
+    await handleSkillsCallback(ctx, createDeps());
+
+    expect(ctx.reply).toHaveBeenCalledWith(t("readonly.session_blocked"));
+    expect(mocked.processUserPromptMock).not.toHaveBeenCalled();
   });
 
   it("executes selected skill from callback via prompt flow", async () => {
@@ -320,7 +360,9 @@ describe("bot/commands/skills", () => {
     expect(handled).toBe(true);
     expect(ctx.editMessageText).toHaveBeenCalledTimes(1);
 
-    const [text, options] = defined((ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0]) as [
+    const [text, options] = defined(
+      (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
+    ) as [
       string,
       { reply_markup: { inline_keyboard: Array<Array<{ callback_data?: string; text: string }>> } },
     ];
@@ -367,7 +409,9 @@ describe("bot/commands/skills", () => {
       expect(ctx.deleteMessage).toHaveBeenCalledTimes(1);
       expect(ctx.reply).toHaveBeenCalledWith(t("skills.search.prompt"), {
         reply_markup: expect.objectContaining({
-          inline_keyboard: [[{ text: t("skills.search.cancel"), callback_data: "skills:search:cancel" }]],
+          inline_keyboard: [
+            [{ text: t("skills.search.cancel"), callback_data: "skills:search:cancel" }],
+          ],
         }),
       });
       expect(container.interactionManager.getSnapshot()).toMatchObject({
@@ -455,7 +499,9 @@ describe("bot/commands/skills", () => {
       expect(mocked.commandListMock).toHaveBeenCalledTimes(1);
       const ctx = createTextContext("a".repeat(110));
       await handleSkillsSearchTextInput(ctx, createDeps());
-      expect(ctx.reply).toHaveBeenCalledWith(t("skills.search.no_results", { query: "a".repeat(100) }));
+      expect(ctx.reply).toHaveBeenCalledWith(
+        t("skills.search.no_results", { query: "a".repeat(100) }),
+      );
       expect(container.interactionManager.getSnapshot()?.metadata.query).toHaveLength(100);
     });
 
@@ -467,7 +513,9 @@ describe("bot/commands/skills", () => {
       expect(ctx.deleteMessage).toHaveBeenCalledTimes(1);
       expect(ctx.reply).toHaveBeenCalledWith(t("skills.search.prompt"), {
         reply_markup: expect.objectContaining({
-          inline_keyboard: [[{ text: t("skills.search.cancel"), callback_data: "skills:search:cancel" }]],
+          inline_keyboard: [
+            [{ text: t("skills.search.cancel"), callback_data: "skills:search:cancel" }],
+          ],
         }),
       });
       expect(container.interactionManager.getSnapshot()?.metadata.stage).toBe("input");
@@ -676,7 +724,10 @@ describe("bot/commands/skills", () => {
         await showResults();
         const ctx = createCallbackContext("skills:search:result:0", 903);
         vi.mocked(ctx.editMessageText).mockImplementationOnce(async () => {
-          startInteractionForTest(container.interactionManager, { kind, expectedInput: "callback" });
+          startInteractionForTest(container.interactionManager, {
+            kind,
+            expectedInput: "callback",
+          });
           throw new Error("Telegram edit failed");
         });
         await expect(handleSkillsCallback(ctx, createDeps())).resolves.toBe(true);
@@ -692,7 +743,9 @@ describe("bot/commands/skills", () => {
       vi.mocked(ctx.editMessageText).mockRejectedValueOnce(new Error("Telegram edit failed"));
       await expect(handleSkillsCallback(ctx, createDeps())).resolves.toBe(true);
       expect(container.interactionManager.getSnapshot()).toBeNull();
-      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: t("callback.processing_error") });
+      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+        text: t("callback.processing_error"),
+      });
       expect(mocked.processUserPromptMock).not.toHaveBeenCalled();
     });
 

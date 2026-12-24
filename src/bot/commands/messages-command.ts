@@ -3,12 +3,16 @@ import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { config } from "../../config.js";
 import { getCurrentSession } from "../../app/services/session-service.js";
 import { loadUserMessages } from "../../app/services/message-history-service.js";
+import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
 import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { getCurrentProject } from "../../app/stores/settings-store.js";
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
-import { buildMessagesListKeyboard, formatMessagesSelectText } from "../menus/message-history-menu.js";
+import {
+  buildMessagesListKeyboard,
+  formatMessagesSelectText,
+} from "../menus/message-history-menu.js";
 
 export type MessagesCommandDeps = Pick<
   AppContainer,
@@ -26,23 +30,20 @@ export async function messagesCommand(
     }
 
     const currentProject = getCurrentProject();
-    if (!currentProject) {
+    const currentSession = getCurrentSession();
+    const sessionReadOnly = currentSession ? await isSessionReadOnly(currentSession) : false;
+    if (!currentProject && !(currentSession && sessionReadOnly)) {
       await ctx.reply(t("messages.project_not_selected"));
       return;
     }
 
-    const currentSession = getCurrentSession();
     if (!currentSession) {
       await ctx.reply(t("messages.session_not_selected"));
       return;
     }
 
-    if (currentSession.directory !== currentProject.worktree) {
-      await ctx.reply(t("messages.session_project_mismatch"));
-      return;
-    }
-
-    const messages = await loadUserMessages(currentSession.id, currentSession.directory);
+    const directory = currentSession.directory;
+    const messages = await loadUserMessages(currentSession.id, directory);
     if (messages.length === 0) {
       await ctx.reply(t("messages.empty"));
       return;
@@ -61,7 +62,7 @@ export async function messagesCommand(
         flow: "messages",
         stage: "list",
         messageId: message.message_id,
-        projectDirectory: currentProject.worktree,
+        projectDirectory: directory,
         sessionId: currentSession.id,
         messages,
         page: 0,

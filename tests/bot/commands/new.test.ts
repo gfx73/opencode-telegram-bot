@@ -105,15 +105,17 @@ describe("bot/commands/new", () => {
     mocked.getMissingFolderNoticeMock.mockReset().mockResolvedValue(null);
   });
 
-  it("answers with the folder notice and creates nothing when the project folder is gone", async () => {
+  it("answers with the localized folder notice and creates nothing when the project folder is gone", async () => {
     config.projectFolders.exclude = ["/repo"];
-    mocked.getMissingFolderNoticeMock.mockResolvedValue("folder gone notice");
+    mocked.getMissingFolderNoticeMock.mockResolvedValue(
+      t("bot.project_folder_missing", { path: "/repo" }),
+    );
 
     const ctx = createContext();
     await newCommand(ctx as never, createDeps());
 
     expect(mocked.getMissingFolderNoticeMock).toHaveBeenCalledWith("/repo");
-    expect(ctx.reply).toHaveBeenCalledWith("folder gone notice");
+    expect(ctx.reply).toHaveBeenCalledWith(t("bot.project_folder_missing", { path: "/repo" }));
     expect(mocked.sessionCreateMock).not.toHaveBeenCalled();
     expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
   });

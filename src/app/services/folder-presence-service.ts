@@ -91,6 +91,42 @@ export async function checkFolderPresence(folder: string): Promise<FolderPresenc
   return "unknown";
 }
 
+export type FolderPresenceCache = Map<string, Promise<FolderPresence>>;
+
+/** Cached folder presence within one listing or selection; concurrent lookups share a probe. */
+export function getFolderPresence(
+  folder: string,
+  cache?: FolderPresenceCache,
+): Promise<FolderPresence> {
+  const cached = cache?.get(folder);
+  if (cached) {
+    return cached;
+  }
+
+  const pending = checkFolderPresence(folder).catch((error: unknown) => {
+    logger.debug(`[FolderPresence] Could not check folder ${folder}:`, error);
+    return "unknown" as const;
+  });
+  cache?.set(folder, pending);
+  return pending;
+}
+
+/** A directory is read-only when the server confirms the folder no longer exists. */
+export async function isReadOnlyDirectory(
+  directory: string,
+  cache?: FolderPresenceCache,
+): Promise<boolean> {
+  return (await getFolderPresence(directory, cache)) === "missing";
+}
+
+/** A session is read-only when its own folder is gone; metadata does not take part. */
+export async function isSessionReadOnly(
+  session: { directory: string },
+  cache?: FolderPresenceCache,
+): Promise<boolean> {
+  return isReadOnlyDirectory(session.directory, cache);
+}
+
 /** The folders among these that the server confirms are gone; each is asked about once. */
 export async function findMissingFolders(folders: Iterable<string>): Promise<Set<string>> {
   const unique = [...new Set(folders)];
@@ -99,29 +135,20 @@ export async function findMissingFolders(folders: Iterable<string>): Promise<Set
 }
 
 /**
- * Reads a list newest-first, leaving out items whose folder is excluded or gone, and asks
- * the source for more until at least `wanted` items remain or the source has no more.
+ * Reads a list newest-first, leaving out items whose folder is excluded, and asks the
+ * source for more until at least `wanted` items remain or the source has no more.
  * Returns every remaining item read, in source order.
  */
-export async function collectFromPresentFolders<T>(
+export async function collectFromFolders<T>(
   fetchItems: (limit: number) => Promise<T[]>,
   folderOf: (item: T) => string,
   wanted: number,
   isExcluded?: (folder: string) => boolean,
 ): Promise<T[]> {
-  const missingByFolder = new Map<string, boolean>();
   let limit = Math.max(1, wanted);
   for (;;) {
     const items = await fetchItems(limit);
-    const candidates = isExcluded ? items.filter((item) => !isExcluded(folderOf(item))) : items;
-    const unchecked = [...new Set(candidates.map(folderOf))].filter(
-      (folder) => !missingByFolder.has(folder),
-    );
-    const missing = await findMissingFolders(unchecked);
-    for (const folder of unchecked) {
-      missingByFolder.set(folder, missing.has(folder));
-    }
-    const visible = candidates.filter((item) => !missingByFolder.get(folderOf(item)));
+    const visible = isExcluded ? items.filter((item) => !isExcluded(folderOf(item))) : items;
     if (visible.length >= wanted || items.length < limit) {
       return visible;
     }

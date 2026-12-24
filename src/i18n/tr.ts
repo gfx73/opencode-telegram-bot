@@ -228,6 +228,9 @@ export const tr: I18nDictionary = {
   "sessions.empty": "📭 Oturum bulunamadı.\n\n/new ile yeni bir oturum oluşturun.",
   "sessions.empty_filtered": "📭 Oturum bulunamadı.\n\n/projects ile başka bir proje seçin.",
   "sessions.select": "Bir oturum seçin:",
+  "sessions.read_only_badge": "salt okunur",
+  "readonly.session_blocked":
+    "🔒 Bu oturum salt okunur çünkü klasörü artık mevcut değil; geçmiş görüntülenebilir ancak devam etme devre dışı.",
   "sessions.select_page": "Bir oturum seçin (sayfa {page}):",
   "sessions.fetch_error":
     "🔴 OpenCode Sunucusu kullanılamıyor veya oturumlar yüklenirken bir hata oluştu.",

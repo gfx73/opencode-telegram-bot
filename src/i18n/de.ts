@@ -236,6 +236,9 @@ export const de: I18nDictionary = {
   "sessions.empty": "📭 Keine Sitzungen gefunden.\n\nErstelle eine neue Sitzung mit /new.",
   "sessions.empty_filtered": "📭 Keine Sitzungen gefunden.\n\nWähle unter /projects ein anderes Projekt.",
   "sessions.select": "Sitzung auswählen:",
+  "sessions.read_only_badge": "schreibgeschützt",
+  "readonly.session_blocked":
+    "🔒 Diese Sitzung ist schreibgeschützt, weil ihr Ordner nicht mehr existiert; der Verlauf ist sichtbar, aber fortsetzen ist deaktiviert.",
   "sessions.select_page": "Sitzung auswählen (Seite {page}):",
   "sessions.fetch_error":
     "🔴 OpenCode-Server ist nicht verfügbar oder beim Laden der Sitzungen ist ein Fehler aufgetreten.",
