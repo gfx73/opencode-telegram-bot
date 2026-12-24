@@ -2,13 +2,10 @@ import { opencodeClient } from "../../opencode/client.js";
 import { logger } from "../../utils/logger.js";
 import { getCurrentProject } from "../stores/settings-store.js";
 import type { ProjectInfo } from "../types/project.js";
-import { checkFolderPresence } from "./folder-presence-service.js";
+import { isSessionReadOnly, type FolderPresenceCache } from "./folder-presence-service.js";
 import { isProjectFolderAllowed } from "./project-folder-filter.js";
 import { loadRecentSessions } from "./recent-sessions-service.js";
-import {
-  type SessionRunStatus,
-  loadSessionStatuses,
-} from "./session-status-service.js";
+import { type SessionRunStatus, loadSessionStatuses } from "./session-status-service.js";
 import { loadProjectRootSessions } from "./session-list-service.js";
 import { type SessionUiMetadata, parseSessionUiMetadata } from "./session-ui-metadata.js";
 
@@ -27,6 +24,7 @@ export interface SessionBrowserSession {
   sessionUi: SessionUiMetadata | null;
   parentID?: string | undefined;
   projectID?: string | undefined;
+  readOnly?: boolean | undefined;
 }
 
 export interface SessionBrowserRow {
@@ -112,26 +110,10 @@ function tagsOf(session: SessionBrowserSession, orphan = false): string[] {
   return tags;
 }
 
-async function isFolderPresent(
-  directory: string,
-  cache: Map<string, boolean>,
-): Promise<boolean> {
-  const cached = cache.get(directory);
-  if (cached !== undefined) return cached;
-  let present = true;
-  try {
-    present = (await checkFolderPresence(directory)) !== "missing";
-  } catch (error) {
-    logger.debug(`[Sessions] Could not check folder presence for ${directory}:`, error);
-  }
-  cache.set(directory, present);
-  return present;
-}
-
 async function loadOriginChat(
   originId: string,
   directory: string,
-  presenceCache: Map<string, boolean>,
+  presenceCache: FolderPresenceCache,
 ): Promise<SessionBrowserSession | null> {
   try {
     const { data, error } = await opencodeClient.session.get({
@@ -148,9 +130,7 @@ async function loadOriginChat(
     if (!session.directory?.trim() || !isProjectFolderAllowed(session.directory)) {
       return null;
     }
-    if (!(await isFolderPresent(session.directory, presenceCache))) {
-      return null;
-    }
+    session.readOnly = await isSessionReadOnly(session, presenceCache);
     return session;
   } catch (error) {
     logger.debug(`[Sessions] Could not load origin chat ${originId}:`, error);
@@ -161,6 +141,7 @@ async function loadOriginChat(
 async function loadRootItems(
   options: LoadSessionBrowserOptions,
   wanted: number,
+  cache: FolderPresenceCache,
 ): Promise<{ items: LoadedItem[]; statusById: Map<string, SessionBrowserStatus> }> {
   const statusById = new Map<string, SessionBrowserStatus>();
   if (options.scope === "project") {
@@ -168,7 +149,7 @@ async function loadRootItems(
     if (!project) {
       throw new Error("Project is not selected");
     }
-    const sessions = await loadProjectRootSessions(project, wanted);
+    const sessions = await loadProjectRootSessions(project, wanted, cache);
     return {
       items: sessions
         .filter((session) => isRootSession(session))
@@ -177,7 +158,7 @@ async function loadRootItems(
     };
   }
 
-  const recent = await loadRecentSessions(wanted);
+  const recent = await loadRecentSessions(wanted, cache);
   const items: LoadedItem[] = [];
   recent.forEach(({ session, status }) => {
     statusById.set(session.id, status);
@@ -196,7 +177,13 @@ export async function loadSessionBrowserPage(
   const end = start + pageSize;
   const wanted = end + 1;
 
-  const { items, statusById } = await loadRootItems(options, wanted);
+  const presenceCache: FolderPresenceCache = new Map();
+  const { items, statusById } = await loadRootItems(options, wanted, presenceCache);
+  for (const item of items) {
+    if (typeof item.session.readOnly !== "boolean") {
+      item.session.readOnly = await isSessionReadOnly(item.session, presenceCache);
+    }
+  }
   const chats: LoadedItem[] = [];
   const tasks: LoadedItem[] = [];
   for (const item of items) {
@@ -216,7 +203,6 @@ export async function loadSessionBrowserPage(
     }
   }
 
-  const presenceCache = new Map<string, boolean>();
   const fetchedOrigins = new Map<string, LoadedItem>();
   const fetchedEntries = await Promise.all(
     [...missingOrigins].map(async ([origin, directory], index) => ({
@@ -258,7 +244,7 @@ export async function loadSessionBrowserPage(
         kind: "chat",
         depth: 0,
         tags: tagsOf(session),
-        readOnly: false,
+        readOnly: session.readOnly === true,
       });
       const nested = [...(nestedByChat.get(session.id) ?? [])].sort(compareByUpdated);
       for (const task of nested) {
@@ -267,7 +253,7 @@ export async function loadSessionBrowserPage(
           kind: "task",
           depth: 1,
           tags: tagsOf(task.session),
-          readOnly: false,
+          readOnly: task.session.readOnly === true,
         });
       }
     } else {
@@ -276,7 +262,7 @@ export async function loadSessionBrowserPage(
         kind: "root_task",
         depth: 0,
         tags: tagsOf(session, entry.orphan === true),
-        readOnly: false,
+        readOnly: session.readOnly === true,
       });
     }
   }
@@ -285,15 +271,20 @@ export async function loadSessionBrowserPage(
   const hasNext = draftRows.length > end;
 
   const missingStatuses = pageDrafts
-    .filter((row) => !statusById.has(row.session.id))
-    .map((row) => ({ id: row.session.id, directory: row.session.directory }));
+    .filter((row) => !row.readOnly && !statusById.has(row.session.id))
+    .map((row) => ({
+      id: row.session.id,
+      directory: row.session.directory,
+      readOnly: row.readOnly,
+    }));
   const computedStatuses: Map<string, SessionBrowserStatus> =
     missingStatuses.length > 0 ? await loadSessionStatuses(missingStatuses) : new Map();
 
   const rows: SessionBrowserRow[] = pageDrafts.map((row) => ({
     ...row,
-    status:
-      statusById.get(row.session.id) ?? computedStatuses.get(row.session.id) ?? "idle",
+    status: row.readOnly
+      ? "idle"
+      : (statusById.get(row.session.id) ?? computedStatuses.get(row.session.id) ?? "idle"),
   }));
 
   logger.debug(

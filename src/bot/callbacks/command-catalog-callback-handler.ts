@@ -8,6 +8,7 @@ import {
 import { getCurrentProject } from "../../app/stores/settings-store.js";
 import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { isProjectFolderAllowed } from "../../app/services/project-folder-filter.js";
+import { isCurrentSessionReadOnly } from "../services/read-only-guard.js";
 import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import {
   clearSession,
@@ -242,7 +243,10 @@ async function ensureSessionForProject(
     deps.keyboardManager.initialize(ctx.api, ctx.chat!.id);
     deps.keyboardManager.clearContext();
     const keyboard = deps.keyboardManager.getKeyboard();
-    await ctx.reply(t("bot.session_reset_project_mismatch"), keyboard ? { reply_markup: keyboard } : undefined);
+    await ctx.reply(
+      t("bot.session_reset_project_mismatch"),
+      keyboard ? { reply_markup: keyboard } : undefined,
+    );
     currentSession = null;
   }
 
@@ -278,6 +282,11 @@ export async function executeCommand(
   params: ExecuteCommandParams,
 ): Promise<void> {
   if (!ctx.chat) {
+    return;
+  }
+
+  if (await isCurrentSessionReadOnly()) {
+    await ctx.reply(t("readonly.session_blocked"));
     return;
   }
 

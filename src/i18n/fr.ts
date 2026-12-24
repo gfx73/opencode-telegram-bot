@@ -237,6 +237,9 @@ export const fr: I18nDictionary = {
   "sessions.empty": "📭 Aucune session trouvée.\n\nCréez une nouvelle session avec /new.",
   "sessions.empty_filtered": "📭 Aucune session trouvée.\n\nChoisissez un autre projet via /projects.",
   "sessions.select": "Sélectionnez une session :",
+  "sessions.read_only_badge": "lecture seule",
+  "readonly.session_blocked":
+    "🔒 Cette session est en lecture seule car son dossier n'existe plus ; l'historique reste consultable, mais la suite est désactivée.",
   "sessions.select_page": "Sélectionnez une session (page {page}) :",
   "sessions.fetch_error":
     "🔴 Le serveur OpenCode est indisponible ou une erreur s'est produite lors du chargement des sessions.",

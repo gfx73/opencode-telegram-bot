@@ -35,10 +35,8 @@ import {
 import { resolvePendingAttachment } from "../../app/services/prompt-attachment-service.js";
 import { getMissingFolderNotice } from "../../app/services/missing-folder-notice-service.js";
 import { isProjectFolderAllowed } from "../../app/services/project-folder-filter.js";
-import {
-  downloadTelegramFile,
-  toDataUri,
-} from "../../app/services/file-download-service.js";
+import { isCurrentSessionReadOnly, replyReadOnlyBlocked } from "../services/read-only-guard.js";
+import { downloadTelegramFile, toDataUri } from "../../app/services/file-download-service.js";
 import {
   getModelCapabilities,
   supportsInput,
@@ -196,6 +194,15 @@ export async function processUserPrompt(
     return false;
   }
 
+  if (await isCurrentSessionReadOnly()) {
+    const pendingAttachment = promptAttachment.get();
+    if (pendingAttachment) {
+      await consumePendingAttachment(ctx, deps, pendingAttachment);
+    }
+    await replyReadOnlyBlocked(ctx);
+    return false;
+  }
+
   const currentProject = getCurrentProject();
   if (!currentProject) {
     await ctx.reply(t("bot.project_not_selected"));
@@ -215,7 +222,10 @@ export async function processUserPrompt(
     resetMismatchedSessionContext(deps);
     keyboardManager.initialize(ctx.api, ctx.chat!.id);
     const keyboard = keyboardManager.getKeyboard();
-    await ctx.reply(t("bot.session_reset_project_mismatch"), keyboard ? { reply_markup: keyboard } : undefined);
+    await ctx.reply(
+      t("bot.session_reset_project_mismatch"),
+      keyboard ? { reply_markup: keyboard } : undefined,
+    );
     return false;
   }
 
@@ -612,6 +622,11 @@ export async function admitPromptToInbox(
     return null;
   }
 
+  if (await isCurrentSessionReadOnly()) {
+    await replyReadOnlyBlocked(ctx);
+    return null;
+  }
+
   if (await replyIfProjectFolderMissing(ctx, deps, currentSession.directory)) {
     return null;
   }
@@ -712,7 +727,10 @@ export async function admitHandedOverPromptToInbox(
     );
     return await sendToSessionInbox(promptOptions, delivery, { sessionId: session.id });
   } catch (err) {
-    logger.error(`[Bot] Failed to send handed-over prompt to the inbox: session=${session.id}`, err);
+    logger.error(
+      `[Bot] Failed to send handed-over prompt to the inbox: session=${session.id}`,
+      err,
+    );
     return null;
   }
 }

@@ -19,6 +19,7 @@ import {
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import { safeBackgroundTask } from "../../utils/safe-background-task.js";
+import { isActiveDirectoryReadOnly, replyReadOnlyBlocked } from "../services/read-only-guard.js";
 import { alert } from "./feedback.js";
 
 export type QuestionCallbackDeps = Pick<
@@ -69,6 +70,11 @@ export async function handleQuestionCallback(
   if (deps.questionManager.isSettlingFromTelegram()) {
     // The answers or the dismissal are on their way: no button does anything until they land.
     await ctx.answerCallbackQuery();
+    return true;
+  }
+
+  if (await isActiveDirectoryReadOnly()) {
+    await replyReadOnlyBlocked(ctx);
     return true;
   }
 
@@ -367,6 +373,11 @@ export async function handleQuestionTextAnswer(
 ): Promise<void> {
   const text = ctx.message?.text;
   if (!text) return;
+
+  if (await isActiveDirectoryReadOnly()) {
+    await replyReadOnlyBlocked(ctx);
+    return;
+  }
 
   const currentIndex = deps.questionManager.getCurrentIndex();
 

@@ -16,6 +16,15 @@ const mocked = vi.hoisted(() => ({
   } as { id: string; worktree: string } | undefined,
   currentSession: null as { id: string; title: string; directory: string } | null,
   serverVersion: "v1" as "v1" | "v2",
+  isReadOnlyDirectory: vi.fn(),
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isReadOnlyDirectory: mocked.isReadOnlyDirectory,
+  isSessionReadOnly: mocked.isReadOnlyDirectory,
 }));
 
 vi.mock("../../../src/opencode/client.js", () => ({
@@ -154,6 +163,7 @@ describe("bot permission menu/callbacks", () => {
     };
     mocked.currentSession = null;
     mocked.serverVersion = "v1";
+    mocked.isReadOnlyDirectory.mockReset().mockResolvedValue(false);
   });
 
   it("starts permission interaction and stores message id", async () => {
@@ -309,6 +319,24 @@ describe("bot permission menu/callbacks", () => {
     expect(container.permissionManager.getRequestID(501)).toBe("perm-2");
   });
 
+  it("answers with the read-only notice and does not call OpenCode for a read-only session", async () => {
+    const botApi = createBotApi(620);
+    mocked.currentSession = { id: "session-1", title: "Old", directory: "D:/missing" };
+    mocked.isReadOnlyDirectory.mockResolvedValue(true);
+    await showPermissionRequest(botApi, 777, createPermissionRequest("perm-ro"), createDeps());
+
+    const ctx = createPermissionCallbackContext("permission:once", 620);
+    const handled = await handlePermissionCallback(ctx, createDeps());
+    await flushMicrotasks();
+
+    expect(handled).toBe(true);
+    expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("readonly.session_blocked"),
+      show_alert: true,
+    });
+    expect(mocked.permissionReplyMock).not.toHaveBeenCalled();
+  });
+
   it("handles valid permission reply and clears active states", async () => {
     const botApi = createBotApi(600);
     await showPermissionRequest(botApi, 777, createPermissionRequest("perm-valid"), createDeps());
@@ -348,7 +376,10 @@ describe("bot permission menu/callbacks", () => {
       }),
     );
 
-    await handlePermissionCallback(createPermissionCallbackContext("permission:once", 610), createDeps());
+    await handlePermissionCallback(
+      createPermissionCallbackContext("permission:once", 610),
+      createDeps(),
+    );
     const secondCtx = createPermissionCallbackContext("permission:reject", 610);
     await handlePermissionCallback(secondCtx, createDeps());
 
@@ -433,7 +464,10 @@ describe("bot permission menu/callbacks", () => {
       container.permissionManager.addEquivalentRequest(createPermissionRequest("perm-resolved")),
     ).toBeNull();
     expect(
-      container.permissionManager.addEquivalentRequest(createPermissionRequest("perm-stale"), generation - 1),
+      container.permissionManager.addEquivalentRequest(
+        createPermissionRequest("perm-stale"),
+        generation - 1,
+      ),
     ).toBeNull();
 
     expect(container.permissionManager.getRequestIDs(652)).toEqual(["perm-1"]);
@@ -450,7 +484,10 @@ describe("bot permission menu/callbacks", () => {
     );
     // Same Telegram message id, different scope: the replaced request's
     // signature must no longer group new requests behind it.
-    container.permissionManager.startPermission(createPermissionRequest("perm-2", { patterns: ["ls"] }), 653);
+    container.permissionManager.startPermission(
+      createPermissionRequest("perm-2", { patterns: ["ls"] }),
+      653,
+    );
 
     await showPermissionRequest(botApi, 777, createPermissionRequest("perm-3"), createDeps());
 
@@ -637,7 +674,10 @@ describe("bot permission menu/callbacks", () => {
       createDeps(),
     );
 
-    await handlePermissionCallback(createPermissionCallbackContext("permission:reject", 810), createDeps());
+    await handlePermissionCallback(
+      createPermissionCallbackContext("permission:reject", 810),
+      createDeps(),
+    );
     await flushMicrotasks();
 
     expect(container.permissionManager.isActiveMessage(811)).toBe(true);
@@ -707,7 +747,9 @@ describe("bot permission menu/callbacks", () => {
 
     const retryCtx = createPermissionCallbackContext("permission:once", 755);
     (retryCtx.api.editMessageText as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error("Bad Request: message is not modified: specified new message content and reply markup are exactly the same"),
+      new Error(
+        "Bad Request: message is not modified: specified new message content and reply markup are exactly the same",
+      ),
     );
     await handlePermissionCallback(retryCtx, createDeps());
     await flushMicrotasks();

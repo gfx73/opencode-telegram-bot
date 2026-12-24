@@ -233,6 +233,9 @@ export const id: I18nDictionary = {
   "sessions.empty": "📭 Tidak ada sesi.\n\nBuat sesi baru dengan /new.",
   "sessions.empty_filtered": "📭 Tidak ada sesi.\n\nPilih proyek lain melalui /projects.",
   "sessions.select": "Pilih sesi:",
+  "sessions.read_only_badge": "hanya baca",
+  "readonly.session_blocked":
+    "🔒 Sesi ini hanya-baca karena foldernya sudah tidak ada; riwayat tetap bisa dilihat, tetapi melanjutkan dinonaktifkan.",
   "sessions.select_page": "Pilih sesi (halaman {page}):",
   "sessions.fetch_error": "🔴 Server OpenCode tidak tersedia atau gagal memuat sesi.",
   "sessions.select_project_first": "🔴 Proyek belum dipilih. Gunakan /projects.",

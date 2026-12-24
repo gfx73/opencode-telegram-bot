@@ -44,6 +44,7 @@ const mocked = vi.hoisted(() => ({
   closeQuestionNotAnsweredMock: vi.fn(),
   getTurnEndMarkMock: vi.fn(() => 7),
   startMissedLiveTurnMock: vi.fn(),
+  isSessionReadOnlyMock: vi.fn(),
   applyPermissionPromptChangesMock: vi.fn(),
   ensureEventSubscriptionMock: vi.fn(),
   stopEventListeningMock: vi.fn(),
@@ -58,6 +59,13 @@ vi.mock("../../../src/app/services/session-service.js", () => ({
   getCurrentSession: vi.fn(() => mocked.currentSession),
   clearSession: mocked.clearSessionMock,
   updateSelectedSessionTitle: mocked.updateTitleMock,
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: mocked.isSessionReadOnlyMock,
 }));
 
 vi.mock("../../../src/opencode/client.js", () => ({
@@ -134,9 +142,8 @@ describe("attach/service", () => {
   let deps: AppContainer;
 
   beforeEach(async () => {
-    const { __resetStreamThrottleForTests } = await import(
-      "../../../src/bot/streaming/stream-throttle.js"
-    );
+    const { __resetStreamThrottleForTests } =
+      await import("../../../src/bot/streaming/stream-throttle.js");
     __resetStreamThrottleForTests();
     deps = createDeps();
     configureAttachPresentation(createAttachPresentation(deps));
@@ -188,6 +195,7 @@ describe("attach/service", () => {
     mocked.closeQuestionNotAnsweredMock.mockReset();
     mocked.closeQuestionNotAnsweredMock.mockResolvedValue(undefined);
     mocked.startMissedLiveTurnMock.mockReset();
+    mocked.isSessionReadOnlyMock.mockReset().mockResolvedValue(false);
     mocked.applyPermissionPromptChangesMock.mockReset();
     mocked.applyPermissionPromptChangesMock.mockResolvedValue(undefined);
     mocked.ensureEventSubscriptionMock.mockReset();
@@ -279,6 +287,42 @@ describe("attach/service", () => {
     expect(mocked.ensureEventSubscriptionMock).toHaveBeenCalledTimes(1);
   });
 
+  it("follows a read-only session without directory-scoped calls or subscriptions", async () => {
+    mocked.isSessionReadOnlyMock.mockResolvedValue(true);
+    const followGoal = vi.fn();
+    const refreshGoal = vi.fn();
+    const bot = createBot();
+
+    const result = await attachToSession({
+      ...deps,
+      bot,
+      chatId: 777,
+      session: mocked.currentSession!,
+      ensureEventSubscription: mocked.ensureEventSubscriptionMock,
+      goalService: { follow: followGoal, refresh: refreshGoal } as never,
+    });
+
+    expect(result).toEqual({
+      busy: false,
+      alreadyAttached: false,
+      restoredQuestion: false,
+      restoredPermissions: 0,
+    });
+    expect(mocked.ensureEventSubscriptionMock).not.toHaveBeenCalled();
+    expect(mocked.prepareMetricsMock).not.toHaveBeenCalled();
+    expect(mocked.sessionStatusMock).not.toHaveBeenCalled();
+    expect(mocked.questionListMock).not.toHaveBeenCalled();
+    expect(mocked.permissionListMock).not.toHaveBeenCalled();
+    expect(refreshGoal).not.toHaveBeenCalled();
+    expect(followGoal).toHaveBeenCalledWith("session-1");
+    expect(container.attachManager.getSnapshot()).toMatchObject({
+      sessionId: "session-1",
+      directory: "D:\\Projects\\Repo",
+      busy: false,
+      readOnly: true,
+    });
+  });
+
   it("restores a pending question when first following a session", async () => {
     mocked.questionListMock.mockResolvedValueOnce({
       data: [
@@ -310,27 +354,60 @@ describe("attach/service", () => {
   });
 
   it("restores a detached child permission and attributes it to the followed root", async () => {
-    const request = { id: "permission-child", sessionID: "child", permission: "edit", patterns: ["*"], metadata: {}, always: [] };
+    const request = {
+      id: "permission-child",
+      sessionID: "child",
+      permission: "edit",
+      patterns: ["*"],
+      metadata: {},
+      always: [],
+    };
     mocked.permissionListMock.mockResolvedValue({ data: [request], error: null });
     mocked.sessionGetMock.mockResolvedValue({ data: { parentID: "session-1" }, error: null });
 
     const result = await attachToSession({
-      ...deps, bot: createBot(), chatId: 777, session: mocked.currentSession!,
+      ...deps,
+      bot: createBot(),
+      chatId: 777,
+      session: mocked.currentSession!,
       ensureEventSubscription: mocked.ensureEventSubscriptionMock,
     });
 
     expect(result.restoredPermissions).toBe(1);
     expect(mocked.registerRestoredPermissionChildMock).toHaveBeenCalledWith("child", "session-1");
-    expect(mocked.showPermissionRequestMock).toHaveBeenCalledWith(expect.anything(), 777, request, expect.anything());
+    expect(mocked.showPermissionRequestMock).toHaveBeenCalledWith(
+      expect.anything(),
+      777,
+      request,
+      expect.anything(),
+    );
   });
 
   it("queues a child permission behind a restored question", async () => {
-    mocked.questionListMock.mockResolvedValue({ data: [{ id: "question-1", sessionID: "session-1", questions: [] }], error: null });
-    mocked.permissionListMock.mockResolvedValue({ data: [{ id: "permission-child", sessionID: "child", permission: "edit", patterns: ["*"], metadata: {}, always: [] }], error: null });
+    mocked.questionListMock.mockResolvedValue({
+      data: [{ id: "question-1", sessionID: "session-1", questions: [] }],
+      error: null,
+    });
+    mocked.permissionListMock.mockResolvedValue({
+      data: [
+        {
+          id: "permission-child",
+          sessionID: "child",
+          permission: "edit",
+          patterns: ["*"],
+          metadata: {},
+          always: [],
+        },
+      ],
+      error: null,
+    });
     mocked.sessionGetMock.mockResolvedValue({ data: { parentID: "session-1" }, error: null });
 
     await attachToSession({
-      ...deps, bot: createBot(), chatId: 777, session: mocked.currentSession!,
+      ...deps,
+      bot: createBot(),
+      chatId: 777,
+      session: mocked.currentSession!,
       ensureEventSubscription: mocked.ensureEventSubscriptionMock,
     });
 
@@ -347,7 +424,10 @@ describe("attach/service", () => {
     mocked.sessionGetMock.mockResolvedValue({ data: { parentID: "session-1" }, error: null });
 
     const result = await attachToSession({
-      ...deps, bot: createBot(), chatId: 777, session: mocked.currentSession!,
+      ...deps,
+      bot: createBot(),
+      chatId: 777,
+      session: mocked.currentSession!,
       ensureEventSubscription: mocked.ensureEventSubscriptionMock,
     });
 
@@ -369,7 +449,10 @@ describe("attach/service", () => {
     mocked.sessionGetMock.mockResolvedValue({ data: { parentID: "session-1" }, error: null });
 
     await attachToSession({
-      ...deps, bot: createBot(), chatId: 777, session: mocked.currentSession!,
+      ...deps,
+      bot: createBot(),
+      chatId: 777,
+      session: mocked.currentSession!,
       ensureEventSubscription: mocked.ensureEventSubscriptionMock,
     });
 
@@ -449,7 +532,10 @@ describe("attach/service", () => {
     expect(firstResult).toBe(false);
     expect(secondResult).toBe(true);
     expect(mocked.ensureEventSubscriptionMock).toHaveBeenCalledTimes(1);
-    expect(mocked.sendRestoredSelectionUpdateMock).toHaveBeenCalledExactlyOnceWith(777, mocked.currentSession);
+    expect(mocked.sendRestoredSelectionUpdateMock).toHaveBeenCalledExactlyOnceWith(
+      777,
+      mocked.currentSession,
+    );
   });
 
   it("corrects a restored title and reports the successful attachment", async () => {
@@ -471,8 +557,15 @@ describe("attach/service", () => {
     expect(restored).toBe(true);
     expect(mocked.updateTitleMock).toHaveBeenCalledWith("session-1", "Current title");
     expect(mocked.sendRestoredSelectionUpdateMock).toHaveBeenNthCalledWith(1, 777);
-    expect(mocked.sendRestoredSelectionUpdateMock).toHaveBeenNthCalledWith(2, 777, mocked.currentSession);
-    expect(mocked.prepareMetricsMock).toHaveBeenCalledWith(mocked.currentSession, { created: false, force: false });
+    expect(mocked.sendRestoredSelectionUpdateMock).toHaveBeenNthCalledWith(
+      2,
+      777,
+      mocked.currentSession,
+    );
+    expect(mocked.prepareMetricsMock).toHaveBeenCalledWith(mocked.currentSession, {
+      created: false,
+      force: false,
+    });
     expect(bot.api.sendMessage).not.toHaveBeenCalled();
   });
 
@@ -500,7 +593,10 @@ describe("attach/service", () => {
     const pending = deferred<{ error: { name: string; data: { message: string } } }>();
     mocked.sessionGetMock.mockReturnValueOnce(pending.promise);
     const restoring = restoreAttachedCurrentSession({
-      ...deps, bot: createBot(), chatId: 777, ensureEventSubscription: mocked.ensureEventSubscriptionMock,
+      ...deps,
+      bot: createBot(),
+      chatId: 777,
+      ensureEventSubscription: mocked.ensureEventSubscriptionMock,
     });
     await vi.waitFor(() => expect(mocked.sessionGetMock).toHaveBeenCalledOnce());
     mocked.currentSession = { ...mocked.currentSession!, id: "newer" };
@@ -515,7 +611,10 @@ describe("attach/service", () => {
     const pending = deferred<{ error: { name: string; data: { message: string } } }>();
     mocked.sessionGetMock.mockReturnValueOnce(pending.promise);
     const restoring = restoreAttachedCurrentSession({
-      ...deps, bot: createBot(), chatId: 777, ensureEventSubscription: mocked.ensureEventSubscriptionMock,
+      ...deps,
+      bot: createBot(),
+      chatId: 777,
+      ensureEventSubscription: mocked.ensureEventSubscriptionMock,
     });
     await vi.waitFor(() => expect(mocked.sessionGetMock).toHaveBeenCalledOnce());
     mocked.currentSession = { ...mocked.currentSession!, title: "External title" };
@@ -669,7 +768,11 @@ describe("attach/service", () => {
       container.interactionManager.setOnWaitingRequestReady(() => new Promise<void>(() => {}));
       container.permissionManager.startPermission({ ...permission, id: "permission-2" }, 503);
       container.interactionManager.waitQuestion([], "question-2", "session-1");
-      container.permissionManager.endPrompt(503, { kind: "replied", reply: "once", outside: false });
+      container.permissionManager.endPrompt(503, {
+        kind: "replied",
+        reply: "once",
+        outside: false,
+      });
       container.interactionManager.clearKind("permission", "permission_replied");
       mocked.questionListMock.mockResolvedValue({
         data: [{ id: "question-2", sessionID: "session-1", questions: [] }],
@@ -849,15 +952,23 @@ describe("attach/service", () => {
 
     expect(result.alreadyAttached).toBe(true);
     expect(mocked.ensureEventSubscriptionMock).toHaveBeenCalledTimes(1);
-    expect(mocked.prepareMetricsMock).toHaveBeenLastCalledWith(
-      mocked.currentSession, { force: true, created: false },
-    );
+    expect(mocked.prepareMetricsMock).toHaveBeenLastCalledWith(mocked.currentSession, {
+      force: true,
+      created: false,
+    });
     expect(mocked.sessionStatusMock).toHaveBeenCalledTimes(2);
     expect(mocked.questionListMock).toHaveBeenCalledTimes(2);
   });
 
   it("drops the local goal even when already detached and rejects late results", () => {
-    const goal = { id: "goal-1", objective: "Fix tests", status: "active" as const, rounds: 0, maxRounds: 50, updatedAt: 1 };
+    const goal = {
+      id: "goal-1",
+      objective: "Fix tests",
+      status: "active" as const,
+      rounds: 0,
+      maxRounds: 50,
+      updatedAt: 1,
+    };
     container.goalManager.follow("session-1");
     container.goalManager.apply("session-1", goal, false);
     detachAttachedSession("already_detached", deps);
@@ -866,9 +977,8 @@ describe("attach/service", () => {
   });
 
   it("detaches locally without stopping the directory event listener", async () => {
-    const { noteStreamActivity, getStreamThrottleMs } = await import(
-      "../../../src/bot/streaming/stream-throttle.js"
-    );
+    const { noteStreamActivity, getStreamThrottleMs } =
+      await import("../../../src/bot/streaming/stream-throttle.js");
     container.attachManager.attach("session-1", "D:\\Projects\\Repo");
     noteStreamActivity("session-1", Date.now() - 10 * 60_000);
     expect(getStreamThrottleMs("session-1")).toBe(5_000);

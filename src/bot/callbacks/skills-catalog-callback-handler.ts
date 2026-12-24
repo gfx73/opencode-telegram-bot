@@ -1,11 +1,15 @@
 import type { Context } from "grammy";
 import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { config } from "../../config.js";
-import { loadSkillsCatalog, type SkillCatalogItem } from "../../app/services/skills-catalog-service.js";
+import {
+  loadSkillsCatalog,
+  type SkillCatalogItem,
+} from "../../app/services/skills-catalog-service.js";
 import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { DEFAULT_ALLOWED_INTERACTION_COMMANDS } from "../../app/managers/interaction-manager.js";
 import { replyBusyBlocked } from "../messages/busy-blocked-renderer.js";
 import { getCurrentProject } from "../../app/stores/settings-store.js";
+import { isCurrentSessionReadOnly } from "../services/read-only-guard.js";
 import type { InteractionState } from "../../app/types/interaction.js";
 import { logger } from "../../utils/logger.js";
 import { t } from "../../i18n/index.js";
@@ -176,6 +180,11 @@ export async function executeSkill(
     logger.warn(
       `[Skills] Project changed between selection and execution. listedProject=${params.projectDirectory}, currentProject=${currentProject.worktree}. Using current project.`,
     );
+  }
+
+  if (await isCurrentSessionReadOnly()) {
+    await ctx.reply(t("readonly.session_blocked"));
+    return;
   }
 
   const args = params.argumentsText.trim();
@@ -388,10 +397,7 @@ async function handleSkillsSearchCallback(
     try {
       const project = getCurrentProject();
       if (!project) throw new Error("Project no longer selected");
-      const skills = filterSkillsForSearch(
-        await loadSkillsCatalog(project.worktree),
-        state.query,
-      );
+      const skills = filterSkillsForSearch(await loadSkillsCatalog(project.worktree), state.query);
       if (!isSameSearch(deps, state)) {
         await ctx.answerCallbackQuery().catch(() => {});
         return true;

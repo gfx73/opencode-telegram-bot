@@ -2,6 +2,7 @@ import { CommandContext, Context } from "grammy";
 import type { AppContainer } from "../../app/bootstrap/app-container.js";
 import { opencodeClient } from "../../opencode/client.js";
 import { getCurrentSession } from "../../app/services/session-service.js";
+import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
 import { logger } from "../../utils/logger.js";
 import { formatAbortWithGoalPause } from "../../app/formatters/goal-text.js";
 import { t } from "../../i18n/index.js";
@@ -25,7 +26,8 @@ export type AbortCommandDeps = Pick<
   | "interruptSubagents"
   | "keyboardManager"
   | "resetInteractions"
-> & Partial<Pick<AppContainer, "manualCompaction" | "captureMinimalProgressEnd">>;
+> &
+  Partial<Pick<AppContainer, "manualCompaction" | "captureMinimalProgressEnd">>;
 
 interface AbortCurrentOperationOptions {
   notifyUser?: boolean;
@@ -116,6 +118,14 @@ export async function abortCurrentOperation(
       return;
     }
 
+    if (await isSessionReadOnly(currentSession)) {
+      await releaseAbortBusyState(deps, currentSession.id, "abort_read_only");
+      if (notifyUser) {
+        await ctx.reply(t("stop.success"));
+      }
+      return;
+    }
+
     const hadGoalRow = deps.keyboardManager.getGoalLabels().length > 0;
     const pauseOutcome = await deps.goalService.pauseForAbort(
       currentSession.id,
@@ -147,7 +157,9 @@ export async function abortCurrentOperation(
     if (notifyUser) {
       // No reply_markup here: this message is edited below, and Telegram
       // refuses to edit a message that carries a custom reply keyboard.
-      const waitingMessage = await ctx.reply(t(compaction ? "context.cancel_pending" : "stop.in_progress"));
+      const waitingMessage = await ctx.reply(
+        t(compaction ? "context.cancel_pending" : "stop.in_progress"),
+      );
       waitingMessageId = waitingMessage.message_id;
       chatId = ctx.chat?.id ?? null;
 
@@ -164,8 +176,12 @@ export async function abortCurrentOperation(
         task: () => manualCompaction.cancel(compaction),
         onSuccess: async (cancelled) => {
           const text = t(cancelled ? "context.interrupted" : "context.cancel_unconfirmed");
-          if (notifyUser && chatId !== null && waitingMessageId !== null &&
-              getCurrentSession()?.id !== currentSession.id) {
+          if (
+            notifyUser &&
+            chatId !== null &&
+            waitingMessageId !== null &&
+            getCurrentSession()?.id !== currentSession.id
+          ) {
             await ctx.api.editMessageText(chatId, waitingMessageId, withPause(text));
           } else {
             await finishReply(text);

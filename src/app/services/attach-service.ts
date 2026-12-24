@@ -7,6 +7,7 @@ import type { SessionInfo } from "../types/session.js";
 import { clearSession, getCurrentSession, updateSelectedSessionTitle } from "./session-service.js";
 import { getCurrentProject } from "../stores/settings-store.js";
 import { resolveSessionParentChain } from "./recent-sessions-service.js";
+import { isSessionReadOnly } from "./folder-presence-service.js";
 import { resetStreamThrottle } from "../../bot/streaming/stream-throttle.js";
 import { logger } from "../../utils/logger.js";
 import {
@@ -24,7 +25,11 @@ interface PrepareSessionMetricsParams {
 
 export interface AttachPresentationDeps {
   prepareSessionMetrics(params: PrepareSessionMetricsParams): Promise<void>;
-  refreshRestoredSelection(api: Bot<Context>["api"], chatId: number, previousTitle?: string): Promise<void>;
+  refreshRestoredSelection(
+    api: Bot<Context>["api"],
+    chatId: number,
+    previousTitle?: string,
+  ): Promise<void>;
   notifySessionRestored(chatId: number, session: SessionInfo): void;
   showCurrentQuestion(api: Bot<Context>["api"], chatId: number): Promise<void>;
   showPermissionRequest(
@@ -58,13 +63,21 @@ export function configureAttachPresentation(deps: AttachPresentationDeps | null)
 
 export type AttachStateDeps = Pick<AppContainer, "attachManager">;
 
-export type DetachSessionDeps = Pick<AppContainer, "attachManager" | "resetAggregator" | "goalManager"> &
+export type DetachSessionDeps = Pick<
+  AppContainer,
+  "attachManager" | "resetAggregator" | "goalManager"
+> &
   Partial<Pick<AppContainer, "manualCompaction">>;
 
 type AttachRestoreDeps = Pick<
   AppContainer,
-  "attachManager" | "permissionManager" | "questionManager" | "summaryAggregator" | "interactionManager"
-> & Partial<Pick<AppContainer, "manualCompaction">>;
+  | "attachManager"
+  | "permissionManager"
+  | "questionManager"
+  | "summaryAggregator"
+  | "interactionManager"
+> &
+  Partial<Pick<AppContainer, "manualCompaction">>;
 
 export interface AttachSessionDeps extends AttachRestoreDeps {
   bot: Bot<Context>;
@@ -74,6 +87,8 @@ export interface AttachSessionDeps extends AttachRestoreDeps {
   forceFullRestore?: boolean | undefined;
   /** The session was created a moment ago, so it has no values to load. */
   sessionCreated?: boolean | undefined;
+  /** Already determined read-only state; otherwise checked from the session folder. */
+  readOnly?: boolean | undefined;
   goalService?: Pick<AppContainer, "goalService">["goalService"] | undefined;
 }
 
@@ -318,24 +333,46 @@ export async function attachToSession(deps: AttachSessionDeps): Promise<AttachSe
   const { bot, chatId, session, ensureEventSubscription, forceFullRestore = false } = deps;
   const { attachManager, permissionManager, questionManager, summaryAggregator } = deps;
   const alreadyAttached = attachManager.isAttachedSession(session.id, session.directory);
-  deps.manualCompaction?.select(session.id);
+  const readOnly = deps.readOnly ?? (await isSessionReadOnly(session));
+  if (!readOnly) {
+    deps.manualCompaction?.select(session.id);
+  }
 
   deps.goalService?.follow(session.id);
 
-  await attachPresentation?.prepareSessionMetrics({
-    api: bot.api,
-    chatId,
-    session,
-    forceFullRestore,
-    sessionCreated: deps.sessionCreated ?? false,
-  });
+  if (!readOnly) {
+    await attachPresentation?.prepareSessionMetrics({
+      api: bot.api,
+      chatId,
+      session,
+      forceFullRestore,
+      sessionCreated: deps.sessionCreated ?? false,
+    });
+  }
 
-  if (!alreadyAttached) {
+  if (!alreadyAttached && !readOnly) {
     await ensureEventSubscription(session.directory);
   }
   summaryAggregator.setSession(session.id);
   summaryAggregator.setBotAndChatId(bot, chatId);
-  if (!alreadyAttached) attachManager.attach(session.id, session.directory);
+  if (!alreadyAttached) {
+    attachManager.attach(session.id, session.directory, { readOnly });
+  } else {
+    attachManager.markReadOnly(session.id, readOnly);
+  }
+
+  if (readOnly) {
+    attachManager.markIdle(session.id);
+    logger.info(
+      `[Attach] Following read-only session without directory-scoped loads: session=${session.id}, directory=${session.directory}`,
+    );
+    return {
+      busy: false,
+      alreadyAttached,
+      restoredQuestion: false,
+      restoredPermissions: 0,
+    };
+  }
 
   const { data: statuses, error: statusesError } = await opencodeClient.session.status({
     directory: session.directory,
@@ -475,13 +512,21 @@ async function performAttachedCurrentSessionRestore(
       return false;
     }
     // A title event may already have updated this session while the read was in flight.
-    if (selected === currentSession && !error && data?.title &&
+    if (
+      selected === currentSession &&
+      !error &&
+      data?.title &&
       updateSelectedSessionTitle(currentSession.id, data.title)
     ) {
-      await attachPresentation?.refreshRestoredSelection(deps.bot.api, deps.chatId, currentSession.title);
+      await attachPresentation?.refreshRestoredSelection(
+        deps.bot.api,
+        deps.chatId,
+        currentSession.title,
+      );
     }
     const session = getCurrentSession();
-    if (session?.id !== currentSession.id || session.directory !== currentSession.directory) return false;
+    if (session?.id !== currentSession.id || session.directory !== currentSession.directory)
+      return false;
     const { alreadyAttached } = await attachToSession({ ...deps, session });
     if (!alreadyAttached) attachPresentation?.notifySessionRestored(deps.chatId, session);
     logger.info(
@@ -533,7 +578,7 @@ export async function restorePendingInteractionsAfterReconnect(
   serverRestarted = false,
 ): Promise<void> {
   const attached = deps.attachManager.getSnapshot();
-  if (!attached) {
+  if (!attached || attached.readOnly) {
     return;
   }
 
@@ -604,18 +649,12 @@ export function detachAttachedSession(reason: string, deps: DetachSessionDeps): 
   deps.attachManager.clear(reason);
 }
 
-export function markAttachedSessionBusy(
-  sessionId: string,
-  deps: AttachStateDeps,
-): Promise<void> {
+export function markAttachedSessionBusy(sessionId: string, deps: AttachStateDeps): Promise<void> {
   deps.attachManager.markBusy(sessionId);
   return Promise.resolve();
 }
 
-export function markAttachedSessionIdle(
-  sessionId: string,
-  deps: AttachStateDeps,
-): Promise<void> {
+export function markAttachedSessionIdle(sessionId: string, deps: AttachStateDeps): Promise<void> {
   deps.attachManager.markIdle(sessionId);
   return Promise.resolve();
 }

@@ -4,6 +4,7 @@ import { opencodeClient } from "../../opencode/client.js";
 import { getCurrentProject } from "../../app/stores/settings-store.js";
 import { switchToProject } from "../../app/services/project-switch-service.js";
 import { isProjectFolderAllowed } from "../../app/services/project-folder-filter.js";
+import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
 import { isForegroundBusy } from "../../app/services/run-control-service.js";
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
@@ -23,7 +24,7 @@ export async function handleRecentSelect(ctx: Context, deps: RecentSelectDeps): 
     await replyBusyBlocked(ctx);
     return true;
   }
-  if (!await ensureActiveInlineMenu(ctx, "recent", deps)) return true;
+  if (!(await ensureActiveInlineMenu(ctx, "recent", deps))) return true;
 
   const indexText = data.slice(RECENT_CALLBACK_PREFIX.length);
   const metadata = deps.interactionManager.getSnapshot()?.metadata;
@@ -39,7 +40,10 @@ export async function handleRecentSelect(ctx: Context, deps: RecentSelectDeps): 
 
   const previousProject = getCurrentProject();
   try {
-    const { data: session, error } = await opencodeClient.session.get({ sessionID: sessionId, directory });
+    const { data: session, error } = await opencodeClient.session.get({
+      sessionID: sessionId,
+      directory,
+    });
     if (error || session?.id !== sessionId || session.parentID) {
       await ctx.answerCallbackQuery({ text: t("inline.inactive_callback"), show_alert: true });
       return true;
@@ -52,16 +56,22 @@ export async function handleRecentSelect(ctx: Context, deps: RecentSelectDeps): 
       await alert(ctx, "inline.inactive_callback");
       return true;
     }
+    const readOnly = await isSessionReadOnly(session);
     if (getCurrentProject()?.worktree !== directory) {
       const project = { id: session.projectID, worktree: directory, name: directory };
       await switchToProject(ctx, project, "recent_project_switched", {
         ...deps,
         presentation: createProjectSwitchPresentation(deps),
+        readOnly,
       });
     }
     await selectSessionById(ctx, deps, sessionId, {
-      source: "menu", deleteCallbackMessage: true, removeCallbackReplyMarkup: false,
-      postSelectAction: "preview", resolvedSession: session,
+      source: "menu",
+      deleteCallbackMessage: true,
+      removeCallbackReplyMarkup: false,
+      postSelectAction: "preview",
+      resolvedSession: session,
+      readOnly,
     });
   } catch (error) {
     deps.resetInteractions("recent_select_error");

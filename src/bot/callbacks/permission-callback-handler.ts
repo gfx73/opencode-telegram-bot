@@ -4,6 +4,8 @@ import type { PermissionReply } from "../../app/types/permission.js";
 import { opencodeClient, opencodeServerVersion } from "../../opencode/client.js";
 import { getCurrentProject } from "../../app/stores/settings-store.js";
 import { getCurrentSession } from "../../app/services/session-service.js";
+import { isReadOnlyDirectory } from "../../app/services/folder-presence-service.js";
+import { replyReadOnlyBlocked } from "../services/read-only-guard.js";
 import {
   applyPermissionPromptChanges,
   clearPermissionInteraction,
@@ -133,6 +135,11 @@ async function handlePermissionReply(
       text: t("permission.no_active_request_callback"),
       show_alert: true,
     });
+    return;
+  }
+
+  if (await isReadOnlyDirectory(directory)) {
+    await replyReadOnlyBlocked(ctx);
     return;
   }
 

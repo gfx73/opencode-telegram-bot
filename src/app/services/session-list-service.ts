@@ -3,7 +3,11 @@ import { opencodeClient } from "../../opencode/client.js";
 import { logger } from "../../utils/logger.js";
 import { formatSessionTitle } from "../formatters/session-title-formatter.js";
 import type { ProjectInfo } from "../types/project.js";
-import { collectFromPresentFolders, findMissingFolders } from "./folder-presence-service.js";
+import {
+  collectFromFolders,
+  isSessionReadOnly,
+  type FolderPresenceCache,
+} from "./folder-presence-service.js";
 import {
   isFilteredGlobalProjectGroup,
   loadEligibleGlobalSessions,
@@ -19,6 +23,7 @@ export type SessionListItem = {
   time: { created: number; updated?: number };
   metadata?: unknown;
   sessionUi?: SessionUiMetadata | null;
+  readOnly: boolean;
 };
 
 export type SessionPage = {
@@ -49,18 +54,27 @@ function listProjectSessions(project: ProjectInfo, limit?: number) {
   return opencodeClient.session.list(params);
 }
 
-function toSessionListItem(session: Session): SessionListItem {
-  return withSessionUiMetadata(session);
+async function toSessionListItems(
+  sessions: Session[],
+  cache: FolderPresenceCache,
+): Promise<SessionListItem[]> {
+  return Promise.all(
+    sessions.map(async (session) => ({
+      ...withSessionUiMetadata(session),
+      readOnly: await isSessionReadOnly(session, cache),
+    })),
+  );
 }
 
 export async function loadProjectRootSessions(
   project: ProjectInfo,
   wanted: number,
+  cache: FolderPresenceCache = new Map(),
 ): Promise<SessionListItem[]> {
   if (isFilteredGlobalProjectGroup(project)) {
-    return (await loadEligibleGlobalSessions(wanted)).map(toSessionListItem);
+    return toSessionListItems(await loadEligibleGlobalSessions(wanted), cache);
   }
-  const loaded = await collectFromPresentFolders(
+  const loaded = await collectFromFolders(
     async (limit) => {
       const { data, error } = await listProjectSessions(project, limit);
       if (error || !data) throw error || new Error("No data received from server");
@@ -70,7 +84,7 @@ export async function loadProjectRootSessions(
     wanted,
     hasProjectFolderFilter() ? (directory) => !isProjectFolderAllowed(directory) : undefined,
   );
-  return loaded.map(toSessionListItem);
+  return toSessionListItems(loaded, cache);
 }
 
 export async function loadSessionPage(
@@ -98,10 +112,12 @@ export async function searchSessions(
   const matches = (session: Session) =>
     formatSessionTitle(session.title).toLowerCase().includes(needle) ||
     session.id.toLowerCase().includes(needle);
+  const cache: FolderPresenceCache = new Map();
   if (isFilteredGlobalProjectGroup(project)) {
-    return (await loadEligibleGlobalSessions(Infinity, isCurrent))
-      .filter(matches)
-      .map(toSessionListItem);
+    return toSessionListItems(
+      (await loadEligibleGlobalSessions(Infinity, isCurrent)).filter(matches),
+      cache,
+    );
   }
 
   const { data, error } = await listProjectSessions(project);
@@ -110,6 +126,5 @@ export async function searchSessions(
   const candidates = data.filter(
     (session) => isProjectFolderAllowed(session.directory) && matches(session),
   );
-  const missing = await findMissingFolders(candidates.map((session) => session.directory));
-  return candidates.filter((session) => !missing.has(session.directory)).map(toSessionListItem);
+  return toSessionListItems(candidates, cache);
 }

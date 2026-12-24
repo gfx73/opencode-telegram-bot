@@ -11,6 +11,7 @@ import { getStoredAgent, resolveProjectAgent } from "../../app/services/agent-se
 import { getStoredModel } from "../../app/services/model-selection-service.js";
 import { cancelInboxPrompt } from "../../app/services/prompt-inbox-service.js";
 import { getCurrentSession } from "../../app/services/session-service.js";
+import { isReadOnlyDirectory } from "../../app/services/folder-presence-service.js";
 import { getPromptQueueMode } from "../../app/stores/settings-store.js";
 import type { SessionInfo } from "../../app/types/session.js";
 import { config } from "../../config.js";
@@ -94,6 +95,10 @@ export async function handOverPreparedPrompt(
   const record = promptHandover.get(ticket.sessionId);
   if (!record || !promptHandover.wasDetachedSince(ticket) || !handoverDeps) {
     return false;
+  }
+  if (await isReadOnlyDirectory(record.directory)) {
+    await ctx.reply(t("readonly.session_blocked")).catch(() => {});
+    return true;
   }
   logger.info(
     `[PromptHandover] Prepared prompt follows its detached session: session=${record.sessionId}`,
@@ -288,6 +293,11 @@ async function sendHandedOverPrompt(
   }
 
   const session = { id: record.sessionId, directory: record.directory };
+  if (await isReadOnlyDirectory(session.directory)) {
+    promptHandover.withdraw(session.id, "read_only_folder");
+    await notifyDeliveryFailure(session.id);
+    return false;
+  }
   try {
     const promptOptions = await prepareHandedOverPrompt(
       deps.bot.api,

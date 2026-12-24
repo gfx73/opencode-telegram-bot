@@ -49,6 +49,7 @@ import { unknownCommandMiddleware } from "../middleware/unknown-command.js";
 import { getIncomingPrompt } from "../handlers/rich-message-handler.js";
 import { handleUnsupportedMessage } from "../handlers/unsupported-message-handler.js";
 import { isDashboardOpen } from "../middleware/interaction-guard-decision.js";
+import { isCurrentSessionReadOnly, replyReadOnlyBlocked } from "../services/read-only-guard.js";
 
 interface MessageRouterDeps {
   container: AppContainer;
@@ -218,7 +219,8 @@ export function registerMessageRouter(bot: Bot<Context>, deps: MessageRouterDeps
 
   bot.on(
     "message",
-    deps.mediaGroups?.handle.bind(deps.mediaGroups) ?? createMediaGroupAttachmentMiddleware(botDeps),
+    deps.mediaGroups?.handle.bind(deps.mediaGroups) ??
+      createMediaGroupAttachmentMiddleware(botDeps),
   );
 
   bot.on("message:photo", async (ctx) => {
@@ -277,6 +279,11 @@ export function registerMessageRouter(bot: Bot<Context>, deps: MessageRouterDeps
 
     const handledCatalogTextArgs = await handleCatalogTextArguments(ctx, botDeps);
     if (handledCatalogTextArgs) {
+      return;
+    }
+
+    if (await isCurrentSessionReadOnly()) {
+      await replyReadOnlyBlocked(ctx);
       return;
     }
 

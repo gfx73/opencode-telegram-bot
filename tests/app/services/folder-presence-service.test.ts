@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkFolderPresence,
-  collectFromPresentFolders,
+  collectFromFolders,
+  getFolderPresence,
+  isReadOnlyDirectory,
+  isSessionReadOnly,
 } from "../../../src/app/services/folder-presence-service.js";
 
 const mocked = vi.hoisted(() => ({
@@ -113,23 +116,65 @@ describe("app/services/folder-presence-service", () => {
     });
   });
 
-  describe("collectFromPresentFolders", () => {
-    it("asks for more until enough items remain", async () => {
+  describe("read-only helpers", () => {
+    it("marks a directory or session read-only only when its folder is missing", async () => {
       mocked.failing.add("/gone");
-      const items = ["/gone", "/gone", "/one", "/two", "/three"];
+      mocked.listings.set("/", ["repo/"]);
+
+      expect(await isReadOnlyDirectory("/gone")).toBe(true);
+      expect(await isReadOnlyDirectory("/repo")).toBe(false);
+      expect(await isSessionReadOnly({ directory: "/gone" })).toBe(true);
+      expect(await isSessionReadOnly({ directory: "/repo" })).toBe(false);
+    });
+
+    it("caches presence probes by directory within a listing or selection", async () => {
+      mocked.failing.add("/gone");
+      const cache = new Map();
+
+      const first = getFolderPresence("/gone", cache);
+      const second = getFolderPresence("/gone", cache);
+      expect(await first).toBe("missing");
+      expect(await second).toBe("missing");
+      expect(await isSessionReadOnly({ directory: "/gone" }, cache)).toBe(true);
+      expect(mocked.fileListMock).toHaveBeenCalledTimes(2);
+      expect(mocked.fileListMock.mock.calls.map(([query]) => query.path)).toEqual(["/gone", "/"]);
+    });
+
+    it("treats a failed probe as unknown rather than read-only", async () => {
+      mocked.fileListMock.mockRejectedValue(new Error("offline"));
+
+      expect(await isReadOnlyDirectory("/repo")).toBe(false);
+    });
+  });
+
+  describe("collectFromFolders", () => {
+    it("asks for more until enough filtered items remain without probing presence", async () => {
+      const items = ["/hidden", "/hidden", "/one", "/two", "/three"];
       const fetchItems = vi.fn(async (limit: number) => items.slice(0, limit));
 
-      const visible = await collectFromPresentFolders(fetchItems, (item) => item, 3);
+      const visible = await collectFromFolders(
+        fetchItems,
+        (item) => item,
+        3,
+        (folder) => folder === "/hidden",
+      );
 
       expect(visible).toEqual(["/one", "/two", "/three"]);
       expect(fetchItems.mock.calls.map(([limit]) => limit)).toEqual([3, 6]);
+      expect(mocked.fileListMock).not.toHaveBeenCalled();
     });
 
     it("stops when the source has no more", async () => {
-      mocked.failing.add("/gone");
-      const fetchItems = vi.fn(async () => ["/gone", "/one"]);
+      const fetchItems = vi.fn(async () => ["/hidden", "/one"]);
 
-      expect(await collectFromPresentFolders(fetchItems, (item) => item, 5)).toEqual(["/one"]);
+      expect(
+        await collectFromFolders(
+          fetchItems,
+          (item) => item,
+          5,
+          (folder) => folder === "/hidden",
+        ),
+      ).toEqual(["/one"]);
       expect(fetchItems).toHaveBeenCalledTimes(1);
     });
   });

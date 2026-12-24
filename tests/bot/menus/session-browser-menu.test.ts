@@ -3,6 +3,7 @@ import {
   buildSessionBrowserMenuView,
   SESSION_BROWSER_STATUS_GLYPHS,
 } from "../../../src/bot/menus/session-browser-menu.js";
+import { buildSessionSearchView } from "../../../src/bot/menus/session-selection-menu.js";
 import type {
   SessionBrowserPage,
   SessionBrowserRow,
@@ -20,10 +21,7 @@ vi.mock("../../../src/app/stores/settings-store.js", () => ({
       : undefined,
 }));
 
-function row(
-  id: string,
-  overrides: Partial<SessionBrowserRow> = {},
-): SessionBrowserRow {
+function row(id: string, overrides: Partial<SessionBrowserRow> = {}): SessionBrowserRow {
   return {
     session: {
       id,
@@ -53,7 +51,9 @@ function page(overrides: Partial<SessionBrowserPage> = {}): SessionBrowserPage {
   };
 }
 
-function buttons(view: { keyboard: { inline_keyboard: Array<Array<{ text: string; callback_data?: string }>> } }) {
+function buttons(view: {
+  keyboard: { inline_keyboard: Array<Array<{ text: string; callback_data?: string }>> };
+}) {
   return view.keyboard.inline_keyboard.flat();
 }
 
@@ -98,7 +98,65 @@ describe("bot/menus/session-browser-menu", () => {
     expect(all[3]?.text).toContain("#child");
     expect(all.some((button) => button.callback_data === "session:page:0")).toBe(true);
     expect(all.some((button) => button.callback_data === "session:page:2")).toBe(true);
-    expect(all.some((button) => button.callback_data?.startsWith("autopilot:sdel:ask:"))).toBe(true);
+    expect(all.some((button) => button.callback_data?.startsWith("autopilot:sdel:ask:"))).toBe(
+      true,
+    );
+  });
+
+  it("renders a localized read-only badge on missing-folder rows in both scopes", () => {
+    const goneSession = {
+      id: "ses_gone",
+      title: "Gone",
+      directory: "/gone",
+      time: { created: 1, updated: 1 },
+      sessionUi: { tags: [] },
+    };
+    const projectView = buildSessionBrowserMenuView(
+      page({
+        rows: [row("ses_gone", { readOnly: true, session: goneSession })],
+      }),
+    );
+    const projectButton = buttons(projectView).find(
+      (button) => button.callback_data === "session:ses_gone",
+    );
+    expect(projectButton?.text).toContain(t("sessions.read_only_badge"));
+
+    const allView = buildSessionBrowserMenuView(
+      page({
+        scope: "all",
+        pageSize: 1,
+        rows: [row("ses_gone", { readOnly: true, session: goneSession })],
+      }),
+    );
+    const allButton = buttons(allView).find((button) => button.callback_data === "recent:0");
+    expect(allButton?.text).toContain(t("sessions.read_only_badge"));
+    expect(allButton && [...allButton.text].length <= 64).toBe(true);
+  });
+
+  it("renders the read-only badge on read-only search results", () => {
+    const view = buildSessionSearchView(
+      [
+        {
+          id: "ses_gone",
+          title: "Gone match",
+          directory: "/gone",
+          time: { created: 1_700_000_000_000, updated: 1_700_000_000_000 },
+          sessionUi: null,
+          readOnly: true,
+        },
+      ],
+      "gone",
+      0,
+      10,
+    );
+    const result = view.keyboard.inline_keyboard
+      .flat()
+      .find(
+        (button) =>
+          "callback_data" in button &&
+          button.callback_data?.startsWith("session:search:result:"),
+      );
+    expect(result?.text).toContain(t("sessions.read_only_badge"));
   });
 
   it("renders all-project rows with the recent style, project names and orphan tag", () => {
@@ -149,7 +207,9 @@ describe("bot/menus/session-browser-menu", () => {
     expect(all[2]?.text).toContain("#work #orphan");
     expect(all.some((button) => button.callback_data === "session:page:0")).toBe(true);
     expect(all.some((button) => button.callback_data === "session:page:2")).toBe(true);
-    expect(all.some((button) => button.callback_data?.startsWith("autopilot:sdel:ask:"))).toBe(true);
+    expect(all.some((button) => button.callback_data?.startsWith("autopilot:sdel:ask:"))).toBe(
+      true,
+    );
   });
 
   it("renders nested all-project tasks indented under their chat row", () => {

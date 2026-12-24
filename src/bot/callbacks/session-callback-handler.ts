@@ -24,6 +24,7 @@ import {
 import { searchSessions } from "../../app/services/session-list-service.js";
 import { loadSessionBrowserPage } from "../../app/services/session-browser-service.js";
 import { loadSessionStatuses } from "../../app/services/session-status-service.js";
+import { isSessionReadOnly } from "../../app/services/folder-presence-service.js";
 import {
   isFilteredGlobalProjectGroup,
   isGlobalRootSession,
@@ -68,9 +69,7 @@ import {
   type SessionPickMessage,
 } from "../../app/services/session-pick-reply.js";
 import type { QuotedNotification } from "../../app/services/quoted-notification.js";
-import {
-  buildSessionBrowserMenuView,
-} from "../menus/session-browser-menu.js";
+import { buildSessionBrowserMenuView } from "../menus/session-browser-menu.js";
 import {
   parseBackgroundSessionCallback,
   parseSessionIdCallback,
@@ -195,7 +194,10 @@ export async function handleSessionSearchCallback(
       await ctx.answerCallbackQuery().catch(() => {});
       return true;
     }
-    const index = readInlineRowIndex(data.slice("session:search:result:".length), state.rowRevision);
+    const index = readInlineRowIndex(
+      data.slice("session:search:result:".length),
+      state.rowRevision,
+    );
     const id = index !== undefined && Array.isArray(state.ids) ? state.ids[index] : undefined;
     if (typeof id !== "string") {
       await alert(ctx, "inline.inactive_callback");
@@ -230,6 +232,7 @@ interface SelectSessionByIdOptions {
   postSelectAction: "preview" | "latest_assistant_response" | "none";
   searchState?: Record<string, unknown>;
   resolvedSession?: Session;
+  readOnly?: boolean;
 }
 
 const LATEST_ASSISTANT_RESPONSE_MESSAGES_LIMIT = 20;
@@ -312,6 +315,7 @@ export async function selectSessionById(
     throw new Error(`Session ${sessionId} no longer belongs to ${currentProject.worktree}`);
   }
 
+  const readOnly = options.readOnly ?? (await isSessionReadOnly(session));
   if (
     options.source === "menu" &&
     hasProjectFolderFilter() &&
@@ -321,17 +325,18 @@ export async function selectSessionById(
     await switchToProject(ctx, currentProject, "session_folder_switched", {
       ...deps,
       presentation: createProjectSwitchPresentation(deps),
+      readOnly,
     });
   }
 
   logger.info(
-    `[Bot] Session selected: id=${session.id}, title="${session.title}", project=${currentProject.worktree}, source=${options.source}`,
+    `[Bot] Session selected: id=${session.id}, title="${session.title}", project=${currentProject.worktree}, source=${options.source}, readOnly=${readOnly}`,
   );
 
   const sessionInfo: SessionInfo = {
     id: session.id,
     title: session.title,
-    directory: currentProject.worktree,
+    directory: session.directory || currentProject.worktree,
   };
   const previousSession = getCurrentSession();
   setCurrentSession(sessionInfo);
@@ -358,8 +363,8 @@ export async function selectSessionById(
   let pickGeneration: number | null = null;
   let pickBusy = false;
   if (deliverPick) {
-    pickBusy = await readSessionBusy(session.id, currentProject.worktree);
-    pickMessages = await loadSessionPickMessages(session.id, currentProject.worktree, pickBusy);
+    pickBusy = readOnly ? false : await readSessionBusy(session.id, session.directory);
+    pickMessages = await loadSessionPickMessages(session.id, session.directory, pickBusy);
     pickGeneration = deps.summaryAggregator.holdOutbound();
   }
 
@@ -369,6 +374,7 @@ export async function selectSessionById(
         ...deps,
         chatId: ctx.chat!.id,
         session: sessionInfo,
+        readOnly,
       });
     } catch (err) {
       if (loadingMessageId && ctx.chat) {
@@ -388,7 +394,7 @@ export async function selectSessionById(
       throw err;
     }
 
-    if (previousSession?.id === session.id && modelChanged) {
+    if (!readOnly && previousSession?.id === session.id && modelChanged) {
       await deps.sessionMetricsManager.refreshContextLimit();
     }
 
@@ -456,11 +462,16 @@ export async function selectSessionById(
   }
 }
 
-function rejectBlockedBackgroundOpen(ctx: Context, deps: SessionSelectDeps): Promise<unknown> | undefined {
+function rejectBlockedBackgroundOpen(
+  ctx: Context,
+  deps: SessionSelectDeps,
+): Promise<unknown> | undefined {
   if (isForegroundBusy(deps)) return replyBusyBlocked(ctx);
   const activeInteraction = deps.interactionManager.getSnapshot();
   if (activeInteraction && activeInteraction.kind !== "inline") {
-    return ctx.answerCallbackQuery({ text: t("interaction.blocked.finish_current") }).catch(() => {});
+    return ctx
+      .answerCallbackQuery({ text: t("interaction.blocked.finish_current") })
+      .catch(() => {});
   }
   return undefined;
 }
@@ -505,9 +516,11 @@ async function restoreSelectionAfterFailedOpen(
   try {
     selectAgent(previous.agent);
     selectModel(previous.model);
+    const readOnly = previous.session ? await isSessionReadOnly(previous.session) : false;
     const restoreProject = switchToProject(ctx, previous.project, BACKGROUND_OPEN_ROLLBACK_REASON, {
       ...deps,
       presentation: createProjectSwitchPresentation(deps),
+      readOnly,
     });
     if (previous.session) setCurrentSession(previous.session);
     await restoreProject.catch((error) => {
@@ -563,6 +576,7 @@ export async function handleBackgroundSessionOpen(
       await alert(ctx, "projects.folder_filtered");
       return true;
     }
+    const readOnly = await isSessionReadOnly(notified);
     const previousProject = getCurrentProject();
     rollback = {
       project: previousProject,
@@ -570,13 +584,11 @@ export async function handleBackgroundSessionOpen(
       agent: getStoredAgent(),
       model: { ...getStoredModel() },
     };
-    if (
-      !previousProject ||
-      !isSameNoticeFolder(notified.directory, previousProject.worktree)
-    ) {
+    if (!previousProject || !isSameNoticeFolder(notified.directory, previousProject.worktree)) {
       await switchToProject(ctx, projectOfSession(notified), BACKGROUND_PROJECT_SWITCH_REASON, {
         ...deps,
         presentation: createProjectSwitchPresentation(deps),
+        readOnly,
       });
       const switchBlock = rejectBlockedBackgroundOpen(ctx, deps);
       if (switchBlock) {
@@ -589,6 +601,7 @@ export async function handleBackgroundSessionOpen(
     await selectSessionById(ctx, deps, payload.sessionId, {
       source: "background_notification",
       resolvedSession: notified,
+      readOnly,
       deleteCallbackMessage: false,
       removeCallbackReplyMarkup: true,
       postSelectAction:
@@ -642,9 +655,7 @@ export async function handleSessionSelect(
 
     if (page !== null) {
       const scope =
-        pageMenuKind === "recent" || activeBefore?.metadata.scope === "all"
-          ? "all"
-          : "project";
+        pageMenuKind === "recent" || activeBefore?.metadata.scope === "all" ? "all" : "project";
       if (scope === "project" && !currentProject) {
         deps.resetInteractions("session_select_project_missing");
         await alert(ctx, "sessions.select_project_first");

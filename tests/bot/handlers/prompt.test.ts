@@ -19,6 +19,7 @@ import { deferred } from "../../helpers/deferred.js";
 
 const mocked = vi.hoisted(() => ({
   resolvePendingAttachmentMock: vi.fn(),
+  isSessionReadOnlyMock: vi.fn(),
   getMissingFolderNoticeMock: vi.fn(),
   interactionClearMock: vi.fn(),
   editMessageReplyMarkupMock: vi.fn(),
@@ -102,6 +103,14 @@ vi.mock("../../../src/app/services/attach-service.js", () => ({
 
 vi.mock("../../../src/app/services/missing-folder-notice-service.js", () => ({
   getMissingFolderNotice: mocked.getMissingFolderNoticeMock,
+}));
+
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: mocked.isSessionReadOnlyMock,
+  isReadOnlyDirectory: mocked.isSessionReadOnlyMock,
 }));
 
 // The resolver has its own suite; here only the wiring around it is under test.
@@ -211,6 +220,7 @@ describe("bot/handlers/prompt", () => {
     mocked.attachToSessionMock.mockReset();
     mocked.getTtsModeMock.mockReset();
     mocked.getTtsModeMock.mockReturnValue("off");
+    mocked.isSessionReadOnlyMock.mockReset().mockResolvedValue(false);
     mocked.attachToSessionMock.mockResolvedValue({
       busy: false,
       alreadyAttached: false,
@@ -315,6 +325,71 @@ describe("bot/handlers/prompt", () => {
       expect(admitted).toBeNull();
       expect(ctx.reply).toHaveBeenCalledWith("folder gone notice");
       expect(mocked.sessionPromptAsyncMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("read-only session", () => {
+    beforeEach(() => {
+      mocked.isSessionReadOnlyMock.mockResolvedValue(true);
+    });
+
+    it("blocks sending a text prompt with the read-only message", async () => {
+      const ctx = createContext();
+
+      const handled = await processUserPrompt(ctx, "Review README", createDeps());
+
+      expect(handled).toBe(false);
+      expect(ctx.reply).toHaveBeenCalledWith(t("readonly.session_blocked"));
+      expect(mocked.sessionPromptAsyncMock).not.toHaveBeenCalled();
+      expect(mocked.safeBackgroundTaskMock).not.toHaveBeenCalled();
+      expect(mocked.sessionCreateMock).not.toHaveBeenCalled();
+      expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
+      expect(mocked.getMissingFolderNoticeMock).not.toHaveBeenCalled();
+    });
+
+    it("blocks skills even when they bypass the project folder check", async () => {
+      const ctx = createContext();
+
+      const handled = await processIncomingPrompt(
+        ctx,
+        createIncomingPrompt("/review"),
+        createDeps(),
+        { skipProjectFolderCheck: true },
+      );
+
+      expect(handled).toBe(false);
+      expect(ctx.reply).toHaveBeenCalledWith(t("readonly.session_blocked"));
+      expect(mocked.safeBackgroundTaskMock).not.toHaveBeenCalled();
+    });
+
+    it("drops a pending attachment with the blocked text prompt", async () => {
+      promptAttachment.set("D:\\Projects\\Repo\\src\\index.ts", "D:\\Projects\\Repo");
+      promptAttachment.setConfirmationMessageId(556);
+      const ctx = createContext();
+
+      await processUserPrompt(ctx, "Explain this file", createDeps());
+
+      expect(promptAttachment.get()).toBeNull();
+      expect(mocked.interactionClearMock).toHaveBeenCalledWith("attachment_consumed");
+      expect(mocked.editMessageReplyMarkupMock).toHaveBeenCalledWith(777, 556);
+      expect(ctx.reply).toHaveBeenCalledWith(t("readonly.session_blocked"));
+    });
+
+    it("blocks a prompt from entering the inbox", async () => {
+      const ctx = createContext();
+
+      const admitted = await admitPromptToInbox(
+        ctx,
+        createIncomingPrompt("Also check tests"),
+        createDeps(),
+        "queue",
+      );
+
+      expect(admitted).toBeNull();
+      expect(ctx.reply).toHaveBeenCalledWith(t("readonly.session_blocked"));
+      expect(mocked.sessionPromptAsyncMock).not.toHaveBeenCalled();
+      expect(mocked.v2InboxPromptMock).not.toHaveBeenCalled();
+      expect(mocked.getMissingFolderNoticeMock).not.toHaveBeenCalled();
     });
   });
 

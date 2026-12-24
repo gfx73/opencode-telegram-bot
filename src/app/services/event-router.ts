@@ -22,7 +22,8 @@ export type EventRouterDeps = Pick<
   | "goalService"
   | "scheduledTaskRuntime"
   | "summaryAggregator"
-> & Partial<Pick<AppContainer, "manualCompaction" | "captureMinimalProgressEnd">>;
+> &
+  Partial<Pick<AppContainer, "manualCompaction" | "captureMinimalProgressEnd">>;
 
 export interface EventRouterOptions {
   deps: EventRouterDeps;
@@ -97,6 +98,9 @@ export function createEventRouter({
     deps.manualCompaction?.onEvent(event, sessionId);
     if ((event.type as string) === "manual_compaction.changed") return;
     const attached = deps.attachManager.getSnapshot();
+    if (attached?.readOnly && sessionId === attached.sessionId) {
+      return;
+    }
     if (attached && sessionId === attached.sessionId && shouldMarkAttachedBusyFromEvent(event)) {
       void markAttachedSessionBusy(attached.sessionId, deps);
     }

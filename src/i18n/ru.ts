@@ -223,6 +223,9 @@ export const ru: I18nDictionary = {
   "sessions.empty": "📭 Сессий нет.\n\nСоздайте новую сессию командой /new.",
   "sessions.empty_filtered": "📭 Сессий нет.\n\nВыберите другой проект через /projects.",
   "sessions.select": "Выберите сессию:",
+  "sessions.read_only_badge": "только чтение",
+  "readonly.session_blocked":
+    "🔒 Сессия доступна только для чтения: её папка больше не существует. История видна, но продолжение отключено.",
   "sessions.current_marker": "(текущая)",
   "sessions.search.button": "🔍 Поиск",
   "sessions.search.prompt": "🔍 Введите название или id сессии:",

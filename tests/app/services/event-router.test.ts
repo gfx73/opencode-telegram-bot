@@ -136,7 +136,11 @@ describe("app/services/event-router", () => {
 
     expect(isForegroundSession).not.toHaveBeenCalled();
     expect(mocked.markAttachedSessionBusy).not.toHaveBeenCalled();
-    expect(deps.backgroundSessionTracker.processEvent).toHaveBeenCalledWith(event, null, "d:/repo/");
+    expect(deps.backgroundSessionTracker.processEvent).toHaveBeenCalledWith(
+      event,
+      null,
+      "d:/repo/",
+    );
     expect(deps.summaryAggregator.processEvent).toHaveBeenCalledWith(event);
   });
 
@@ -146,14 +150,40 @@ describe("app/services/event-router", () => {
     mocked.updateSelectedSessionTitle.mockReturnValueOnce(previous);
     const onSelectedTitleChanged = vi.fn();
     const route = createEventRouter({
-      deps: routerDeps, isForegroundSession: () => true, onSelectedTitleChanged,
+      deps: routerDeps,
+      isForegroundSession: () => true,
+      onSelectedTitleChanged,
     });
-    route(envelope({
-      type: "session.updated", properties: { info: { id: "session-1", title: "Generated title" } },
-    }));
+    route(
+      envelope({
+        type: "session.updated",
+        properties: { info: { id: "session-1", title: "Generated title" } },
+      }),
+    );
 
-    expect(mocked.updateSelectedSessionTitle).toHaveBeenCalledExactlyOnceWith("session-1", "Generated title");
+    expect(mocked.updateSelectedSessionTitle).toHaveBeenCalledExactlyOnceWith(
+      "session-1",
+      "Generated title",
+    );
     expect(onSelectedTitleChanged).toHaveBeenCalledExactlyOnceWith(previous, "Generated title");
+  });
+
+  it("ignores foreground events for a read-only attached session", () => {
+    const { deps, routerDeps } = createDeps();
+    deps.attachManager.getSnapshot.mockReturnValue({
+      sessionId: "session-1",
+      readOnly: true,
+    });
+    const route = createEventRouter({
+      deps: routerDeps,
+      isForegroundSession: () => true,
+    });
+
+    route(envelope({ type: "message.part.delta", properties: { sessionID: "session-1" } }));
+
+    expect(mocked.markAttachedSessionBusy).not.toHaveBeenCalled();
+    expect(deps.backgroundSessionTracker.processEvent).not.toHaveBeenCalled();
+    expect(deps.summaryAggregator.processEvent).not.toHaveBeenCalled();
   });
 
   it("marks the attached session busy from its own progress events", () => {
@@ -196,7 +226,9 @@ describe("app/services/event-router", () => {
     });
     route({ ...completion, backgroundOnly: true });
     expect(deps.backgroundSessionTracker.processEvent).toHaveBeenCalledWith(
-      completion.event, null, completion.directory,
+      completion.event,
+      null,
+      completion.directory,
     );
     expect(deps.summaryAggregator.processEvent).not.toHaveBeenCalled();
   });

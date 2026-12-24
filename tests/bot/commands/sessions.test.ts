@@ -338,7 +338,9 @@ describe("bot/commands/sessions", () => {
       t("sessions.search.prompt"),
       {
         reply_markup: expect.objectContaining({
-          inline_keyboard: [[{ text: t("sessions.search.cancel"), callback_data: "session:search:cancel" }]],
+          inline_keyboard: [
+            [{ text: t("sessions.search.cancel"), callback_data: "session:search:cancel" }],
+          ],
         }),
       },
     ];
@@ -410,14 +412,24 @@ describe("bot/commands/sessions", () => {
     );
   });
 
-  it.each([[0, true], [1, false]] as const)(
+  it.each([
+    [0, true],
+    [1, false],
+  ] as const)(
     "cancels a session search page (%i) during folder lookup (late error: %s)",
     async (pageNumber, fail) => {
       config.projectFolders.include = ["/repo"];
       container.interactionManager.start({
         kind: "custom",
         expectedInput: "callback",
-        metadata: { flow: "session-search", stage: "results", token: Symbol(), query: "Session", messageId: 456, chatId: 111 },
+        metadata: {
+          flow: "session-search",
+          stage: "results",
+          token: Symbol(),
+          query: "Session",
+          messageId: 456,
+          chatId: 111,
+        },
       });
       mocked.sessionListMock.mockResolvedValue({ data: [createSession(0)], error: null });
       const lookup = deferred<void>();
@@ -445,15 +457,28 @@ describe("bot/commands/sessions", () => {
     container.interactionManager.start({
       kind: "custom",
       expectedInput: "callback",
-      metadata: { flow: "session-search", stage: "results", token: Symbol(), query: "Session", messageId: 456, chatId: 111, ids: ["previous"], rowRevision: "previous-page" },
+      metadata: {
+        flow: "session-search",
+        stage: "results",
+        token: Symbol(),
+        query: "Session",
+        messageId: 456,
+        chatId: 111,
+        ids: ["previous"],
+        rowRevision: "previous-page",
+      },
     });
     const first = deferred<{ data: SessionStub[] }>();
-    mocked.sessionListMock.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ data: [createSession(1)] });
+    mocked.sessionListMock
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ data: [createSession(1)] });
     const older = createCallbackContext("session:search:page:1", 456);
     const newer = createCallbackContext("session:search:page:0", 456);
     await handleSessionSearchCallback(older, createDeps());
     await handleSessionSearchCallback(newer, createDeps());
-    await vi.waitFor(() => expect(container.interactionManager.getSnapshot()?.metadata.ids).toEqual(["session-2"]));
+    await vi.waitFor(() =>
+      expect(container.interactionManager.getSnapshot()?.metadata.ids).toEqual(["session-2"]),
+    );
     first.resolve({ data: [createSession(0)] });
     await vi.waitFor(() => expect(older.answerCallbackQuery).toHaveBeenCalledWith());
     expect(older.editMessageText).not.toHaveBeenCalled();
@@ -462,21 +487,35 @@ describe("bot/commands/sessions", () => {
     );
     const stale = createCallbackContext("session:search:result:previous-page:0", 456);
     await handleSessionSearchCallback(stale, createDeps());
-    expect(stale.answerCallbackQuery).toHaveBeenCalledWith({ text: t("inline.inactive_callback"), show_alert: true });
+    expect(stale.answerCallbackQuery).toHaveBeenCalledWith({
+      text: t("inline.inactive_callback"),
+      show_alert: true,
+    });
     expect(mocked.sessionGetMock).not.toHaveBeenCalled();
   });
 
   it("starts a session page after filtered rows instead of counting them towards its size", async () => {
     config.projectFolders.exclude = ["/repo/private"];
-    const hidden = Array.from({ length: 11 }, (_, i) => ({ ...createSession(i), directory: "/repo/private/sub" }));
+    const hidden = Array.from({ length: 11 }, (_, i) => ({
+      ...createSession(i),
+      directory: "/repo/private/sub",
+    }));
     mocked.sessionListMock
       .mockResolvedValueOnce({ data: hidden })
       .mockResolvedValueOnce({ data: [...hidden, createSession(11)] });
     const ctx = createCommandContext();
     await sessionsCommand(ctx as never, createDeps());
 
-    expect(mocked.sessionListMock).toHaveBeenLastCalledWith({ project: "project-1", limit: 22, roots: true });
-    expect(getKeyboardButtons(ctx).flat().map((button) => button.callback_data)).toEqual([
+    expect(mocked.sessionListMock).toHaveBeenLastCalledWith({
+      project: "project-1",
+      limit: 22,
+      roots: true,
+    });
+    expect(
+      getKeyboardButtons(ctx)
+        .flat()
+        .map((button) => button.callback_data),
+    ).toEqual([
       "session:search",
       "session:session-12",
       expect.stringMatching(/^autopilot:sdel:ask:[0-9a-f]{12}:0$/),
@@ -547,13 +586,20 @@ describe("bot/commands/sessions", () => {
       const ctx = createCallbackContext(callback, 456);
       const deps = createDeps();
       if (callback.startsWith("session:")) {
-        container.interactionManager.start({ kind: "inline", expectedInput: "callback", metadata: { menuKind: "session", messageId: 456 } });
+        container.interactionManager.start({
+          kind: "inline",
+          expectedInput: "callback",
+          metadata: { menuKind: "session", messageId: 456 },
+        });
         await handleSessionSelect(ctx, deps);
       } else {
         await handleBackgroundSessionOpen(ctx, deps);
       }
 
-      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: t("projects.folder_filtered"), show_alert: true });
+      expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({
+        text: t("projects.folder_filtered"),
+        show_alert: true,
+      });
       expect(mocked.switchToProjectMock).not.toHaveBeenCalled();
       expect(mocked.setCurrentSessionMock).not.toHaveBeenCalled();
       expect(mocked.attachToSessionMock).not.toHaveBeenCalled();
@@ -576,7 +622,9 @@ describe("bot/commands/sessions", () => {
     const resultButton = options?.reply_markup?.inline_keyboard[1]?.[0];
 
     const ctx = createCallbackContext(
-      defined(resultButton && "callback_data" in resultButton ? resultButton.callback_data : undefined),
+      defined(
+        resultButton && "callback_data" in resultButton ? resultButton.callback_data : undefined,
+      ),
       456,
     );
     await handleSessionSearchCallback(ctx, createDeps());
@@ -650,7 +698,7 @@ describe("bot/commands/sessions", () => {
     expect(container.interactionManager.getSnapshot()).toBeNull();
   });
 
-  it("leaves out sessions whose folder is gone without letting them take places on the page", async () => {
+  it("keeps sessions whose folder is gone on the page with a read-only badge", async () => {
     const sessions = Array.from({ length: 13 }, (_, index) => ({
       ...createSession(index),
       directory: index < 2 ? "/gone" : "/repo",
@@ -676,9 +724,15 @@ describe("bot/commands/sessions", () => {
     await sessionsCommand(ctx as never, createDeps());
 
     const keyboardRows = getKeyboardButtons(ctx);
-    expect(keyboardRows[1]?.[0]?.callback_data).toBe("session:session-3");
-    expect(keyboardRows[10]?.[0]?.callback_data).toBe("session:session-12");
-    expect(keyboardRows[11]?.[0]?.callback_data).toBe("session:page:1");
+    expect(keyboardRows[1]?.[0]?.callback_data).toBe("session:session-1");
+    expect(keyboardRows[1]?.[0]?.text).toContain(t("sessions.read_only_badge"));
+    expect(keyboardRows[2]?.[0]?.text).toContain(t("sessions.read_only_badge"));
+    expect(keyboardRows[3]?.[0]?.text).not.toContain(t("sessions.read_only_badge"));
+    expect(keyboardRows[10]?.[0]?.callback_data).toBe("session:session-10");
+    expect(keyboardRows[11]?.some((button) => button.callback_data === "session:page:1")).toBe(
+      true,
+    );
+    expect(mocked.sessionStatusMock).not.toHaveBeenCalledWith({ directory: "/gone" });
   });
 
   it("lists a session OpenCode has not named yet as a new session", async () => {
@@ -753,7 +807,10 @@ describe("bot/commands/sessions", () => {
       ],
       error: null,
     });
-    mocked.sessionStatusMock.mockResolvedValue({ data: { "task-1": { type: "busy" } }, error: null });
+    mocked.sessionStatusMock.mockResolvedValue({
+      data: { "task-1": { type: "busy" } },
+      error: null,
+    });
 
     const ctx = createCommandContext();
     await sessionsCommand(ctx as never, createDeps());
@@ -822,7 +879,12 @@ describe("bot/commands/sessions", () => {
     expect(ctx.editMessageText).toHaveBeenCalledTimes(1);
     const [text, options] = defined(
       (ctx.editMessageText as ReturnType<typeof vi.fn>).mock.calls[0],
-    ) as [string, { reply_markup: { inline_keyboard: Array<Array<{ text?: string; callback_data?: string }>> } }];
+    ) as [
+      string,
+      {
+        reply_markup: { inline_keyboard: Array<Array<{ text?: string; callback_data?: string }>> };
+      },
+    ];
     expect(text).toContain(t("recent.heading"));
     const rows = options.reply_markup.inline_keyboard;
     expect(rows[0]?.[0]).toMatchObject({ callback_data: "recent:0" });
@@ -1764,7 +1826,9 @@ describe("bot/commands/sessions", () => {
       worktree: "/trees/feature",
     });
     expect(mocked.setCurrentSessionMock).toHaveBeenCalledWith({
-      id: "session-1", title: "Session 1", directory: "/trees/feature",
+      id: "session-1",
+      title: "Session 1",
+      directory: "/trees/feature",
     });
     expect(ctx.editMessageReplyMarkup).toHaveBeenCalledOnce();
   });
@@ -1774,7 +1838,9 @@ describe("bot/commands/sessions", () => {
     async (project) => {
       mocked.currentProject = project;
       mocked.currentSession = null;
-      mocked.sessionGetMock.mockResolvedValue({ data: { ...createSession(0), projectID: "project-1" } });
+      mocked.sessionGetMock.mockResolvedValue({
+        data: { ...createSession(0), projectID: "project-1" },
+      });
       mocked.attachToSessionMock.mockRejectedValueOnce(new Error("follow failed"));
       const ctx = createCallbackContext("background-session:q:session-1", 456);
 
@@ -1782,7 +1848,10 @@ describe("bot/commands/sessions", () => {
 
       expect(mocked.currentProject).toEqual(project);
       expect(mocked.switchToProjectMock).toHaveBeenLastCalledWith(
-        ctx, project ?? undefined, "background_session_open_rollback", expect.any(Object),
+        ctx,
+        project ?? undefined,
+        "background_session_open_rollback",
+        expect.any(Object),
       );
       expect(mocked.keyboardUpdateAgentMock).toHaveBeenLastCalledWith("build");
       expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
@@ -1825,7 +1894,9 @@ describe("bot/commands/sessions", () => {
           deps.foregroundSessionState.markBusy("previous-session", "/repo");
         } else {
           startInteractionForTest(deps.interactionManager, {
-            kind: "rename", expectedInput: "text", metadata: {},
+            kind: "rename",
+            expectedInput: "text",
+            metadata: {},
           });
         }
         return { data: { ...createSession(0), directory: "/other", projectID: "project-b" } };

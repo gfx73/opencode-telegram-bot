@@ -7,6 +7,7 @@ export type SessionRunStatus = "question" | "permission" | "running" | "unread" 
 interface SessionLocation {
   id: string;
   directory: string;
+  readOnly?: boolean | undefined;
 }
 
 type LookupResult<T> = { data?: T | undefined; error?: unknown };
@@ -49,17 +50,29 @@ export async function resolveSessionParentChain(
 export async function loadSessionStatuses(
   sessions: SessionLocation[],
 ): Promise<Map<string, SessionRunStatus>> {
-  const byDirectory = new Map<string, SessionLocation[]>();
+  const statuses = new Map<string, SessionRunStatus>();
+  const readableSessions: SessionLocation[] = [];
   for (const session of sessions) {
+    if (session.readOnly) {
+      statuses.set(session.id, "idle");
+    } else {
+      readableSessions.push(session);
+    }
+  }
+  if (readableSessions.length === 0) {
+    return statuses;
+  }
+
+  const byDirectory = new Map<string, SessionLocation[]>();
+  for (const session of readableSessions) {
     const group = byDirectory.get(session.directory) ?? [];
     group.push(session);
     byDirectory.set(session.directory, group);
   }
 
-  const statuses = new Map<string, SessionRunStatus>();
   // Reply checks run alongside the per-folder lookups: one round trip either way.
   const unreadPass = loadUnreadReplySessionIds(
-    sessions.map((session) => ({ id: session.id, directory: session.directory })),
+    readableSessions.map((session) => ({ id: session.id, directory: session.directory })),
   );
   await Promise.all(
     [...byDirectory].map(async ([directory, group]) => {

@@ -212,6 +212,9 @@ export const zh: I18nDictionary = {
   "sessions.empty": "📭 未找到会话。\n\n使用 /new 创建新会话。",
   "sessions.empty_filtered": "📭 未找到会话。\n\n请通过 /projects 选择其他项目。",
   "sessions.select": "请选择一个会话：",
+  "sessions.read_only_badge": "只读",
+  "readonly.session_blocked":
+    "🔒 由于文件夹已不存在，此会话为只读；可以查看历史，但无法继续。",
   "sessions.select_page": "请选择一个会话（第 {page} 页）：",
   "sessions.fetch_error": "🔴 OpenCode 服务器不可用，或加载会话时发生错误。",
   "sessions.select_project_first": "🔴 未选择项目。使用 /projects。",

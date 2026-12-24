@@ -120,7 +120,7 @@ function toDisplayRow(
     depth: 0,
     status,
     tags: sessionUi?.tags ?? [],
-    readOnly: false,
+    readOnly: session.readOnly,
   };
 }
 

@@ -36,6 +36,14 @@ vi.mock("../../../src/app/services/run-control-service.js", () => ({
   isForegroundBusy: mocked.isForegroundBusy,
 }));
 
+vi.mock("../../../src/app/services/folder-presence-service.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../src/app/services/folder-presence-service.js")
+  >()),
+  isSessionReadOnly: vi.fn(async () => false),
+  isReadOnlyDirectory: vi.fn(async () => false),
+}));
+
 vi.mock("../../../src/app/services/prompt-inbox-service.js", () => ({
   cancelInboxPrompt: mocked.cancelInboxPrompt,
   reconcileInboxPrompts: mocked.reconcileInboxPrompts,

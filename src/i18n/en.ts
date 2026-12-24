@@ -224,6 +224,9 @@ export const en = {
   "sessions.empty": "📭 No sessions found.\n\nCreate a new session with /new.",
   "sessions.empty_filtered": "📭 No sessions found.\n\nChoose another project in /projects.",
   "sessions.select": "Select a session:",
+  "sessions.read_only_badge": "read-only",
+  "readonly.session_blocked":
+    "🔒 This session is read-only because its folder no longer exists; history is viewable but continuing is disabled.",
   "sessions.current_marker": "(current)",
   "sessions.search.button": "🔍 Search",
   "sessions.search.prompt": "🔍 Enter session title or id:",

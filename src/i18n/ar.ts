@@ -227,6 +227,9 @@ export const ar: I18nDictionary = {
   "sessions.empty": "📭 لا توجد جلسات لهذا المشروع.\n\nابدأ جلسة جديدة باستخدام /new.",
   "sessions.empty_filtered": "📭 لا توجد جلسات لهذا المشروع.\n\nاختر مشروعًا آخر عبر /projects.",
   "sessions.select": "اختر جلسة:",
+  "sessions.read_only_badge": "للقراءة فقط",
+  "readonly.session_blocked":
+    "🔒 هذه الجلسة للقراءة فقط لأن مجلدها لم يعد موجودًا؛ يمكن عرض السجل لكن المتابعة معطلة.",
   "sessions.select_page": "اختر جلسة (الصفحة {page}):",
   "sessions.fetch_error": "🔴 تعذر تحميل الجلسات. تأكد من أن خادم OpenCode يعمل ثم حاول مرة أخرى.",
   "sessions.select_project_first": "🔴 حدد مشروعًا أولًا باستخدام /projects.",

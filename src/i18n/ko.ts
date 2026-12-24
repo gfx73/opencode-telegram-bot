@@ -235,6 +235,9 @@ export const ko: I18nDictionary = {
   "sessions.empty": "📭 세션이 없습니다.\n\n/new로 새 세션을 만들어 주세요.",
   "sessions.empty_filtered": "📭 세션이 없습니다.\n\n/projects에서 다른 프로젝트를 선택하세요.",
   "sessions.select": "세션을 선택하세요:",
+  "sessions.read_only_badge": "읽기 전용",
+  "readonly.session_blocked":
+    "🔒 이 세션의 폴더가 더 이상 존재하지 않아 읽기 전용입니다. 기록은 볼 수 있지만 계속할 수는 없습니다.",
   "sessions.select_page": "세션을 선택하세요 ({page} 페이지):",
   "sessions.fetch_error":
     "🔴 OpenCode 서버에 연결할 수 없거나 세션을 불러오는 중 오류가 발생했습니다.",

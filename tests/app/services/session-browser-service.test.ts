@@ -11,9 +11,7 @@ const mocked = vi.hoisted(() => ({
   permissions: vi.fn(),
   fileList: vi.fn(),
   unread: vi.fn(),
-  currentProject: { id: "project-1", worktree: "/repo" } as
-    | { id: string; worktree: string }
-    | null,
+  currentProject: { id: "project-1", worktree: "/repo" } as { id: string; worktree: string } | null,
   attached: null as { id: string; directory: string } | null,
 }));
 
@@ -55,11 +53,7 @@ type SessionFixture = {
   parentID?: string;
 };
 
-function session(
-  id: string,
-  updated: number,
-  extra: Partial<SessionFixture> = {},
-): SessionFixture {
+function session(id: string, updated: number, extra: Partial<SessionFixture> = {}): SessionFixture {
   return {
     id,
     title: `Title ${id}`,
@@ -123,7 +117,7 @@ describe("app/services/session-browser-service", () => {
     mocked.status.mockResolvedValue({
       data: {
         "task-a1": { type: "busy" },
-        "ses_chatB": { type: "retry" },
+        ses_chatB: { type: "retry" },
       },
       error: null,
     });
@@ -295,6 +289,103 @@ describe("app/services/session-browser-service", () => {
     });
     expect(second.rows.map((row) => row.session.id)).toEqual(["task-2", "ses_chat3"]);
     expect(second.hasNext).toBe(false);
+  });
+
+  it("keeps missing-folder sessions on the project page as read-only without status probes", async () => {
+    mocked.sessionList.mockResolvedValue({
+      data: [
+        session("ses_gone", 300, { directory: "/gone" }),
+        session("ses_live", 200, { directory: "/repo" }),
+      ],
+      error: null,
+    });
+    mocked.fileList.mockImplementation(async ({ path }: { path: string }) =>
+      path === "/gone"
+        ? {
+            data: undefined,
+            error: Object.assign(new Error("500"), {
+              name: "ClientError",
+              reason: "UnexpectedStatus",
+              cause: { status: 500 },
+            }),
+          }
+        : { data: path === "/" ? ["repo/"] : [], error: undefined },
+    );
+
+    const page = await loadSessionBrowserPage({ scope: "project", page: 0, pageSize: 10 });
+
+    expect(page.rows.map((row) => [row.session.id, row.readOnly, row.status])).toEqual([
+      ["ses_gone", true, "idle"],
+      ["ses_live", false, "idle"],
+    ]);
+    expect(mocked.status).not.toHaveBeenCalledWith({ directory: "/gone" });
+    expect(mocked.questions).not.toHaveBeenCalledWith({ directory: "/gone" });
+    expect(mocked.permissions).not.toHaveBeenCalledWith({ directory: "/gone" });
+    expect(mocked.fileList.mock.calls.filter(([query]) => query.path === "/gone")).toHaveLength(1);
+  });
+
+  it("groups a task under its missing-folder origin chat instead of marking it orphan", async () => {
+    mocked.sessionList.mockResolvedValue({
+      data: [
+        session("task", 300, {
+          directory: "/gone",
+          metadata: { sessionUi: { origin: "ses_origin", tags: ["queue"] } },
+        }),
+      ],
+      error: null,
+    });
+    mocked.sessionGet.mockResolvedValue({
+      data: session("ses_origin", 250, { directory: "/gone" }),
+      error: null,
+    });
+    mocked.fileList.mockImplementation(async ({ path }: { path: string }) =>
+      path === "/gone"
+        ? {
+            data: undefined,
+            error: Object.assign(new Error("500"), {
+              name: "ClientError",
+              reason: "UnexpectedStatus",
+              cause: { status: 500 },
+            }),
+          }
+        : { data: [], error: undefined },
+    );
+
+    const page = await loadSessionBrowserPage({ scope: "project", page: 0, pageSize: 10 });
+
+    expect(page.rows.map((row) => [row.session.id, row.kind, row.depth, row.readOnly])).toEqual([
+      ["ses_origin", "chat", 0, true],
+      ["task", "task", 1, true],
+    ]);
+    expect(page.rows[1]?.tags).toEqual(["queue"]);
+    expect(mocked.status).not.toHaveBeenCalledWith({ directory: "/gone" });
+    expect(mocked.fileList.mock.calls.filter(([query]) => query.path === "/gone")).toHaveLength(1);
+  });
+
+  it("keeps missing-folder sessions in the all-project scope as read-only", async () => {
+    mocked.experimentalList.mockResolvedValue({
+      data: [session("gone", 300, { directory: "/gone" })],
+      error: null,
+    });
+    mocked.fileList.mockImplementation(async ({ path }: { path: string }) =>
+      path === "/gone"
+        ? {
+            data: undefined,
+            error: Object.assign(new Error("500"), {
+              name: "ClientError",
+              reason: "UnexpectedStatus",
+              cause: { status: 500 },
+            }),
+          }
+        : { data: [], error: undefined },
+    );
+
+    const page = await loadSessionBrowserPage({ scope: "all", page: 0, pageSize: 10 });
+
+    expect(page.rows.map((row) => [row.session.id, row.readOnly, row.status])).toEqual([
+      ["gone", true, "idle"],
+    ]);
+    expect(mocked.status).not.toHaveBeenCalledWith({ directory: "/gone" });
   });
 
   it("keeps status failures graceful for one folder", async () => {
